@@ -826,13 +826,7 @@
                             <CheckBox Content="自動起動時はトレイに格納"
                                       Foreground="{DynamicResource TextBrush}"
                                       IsChecked="{Binding StartMinimized}"
-                                      Margin="0,0,0,20"/>
-
-                            <TextBlock Text="アイテム起動後"
-                                       Foreground="{DynamicResource TextBrush}"
-                                       FontSize="14"
-                                       FontWeight="SemiBold"
-                                       Margin="0,0,0,12"/>
+                                      Margin="0,0,0,10"/>
 
                             <CheckBox Content="アイテム起動後にウィンドウを隠す"
                                       Foreground="{DynamicResource TextBrush}"
@@ -860,7 +854,7 @@
                                       IsChecked="{Binding ShowWebSearch}"
                                       Margin="0,0,0,20"/>
 
-                            <TextBlock Text="候補"
+                            <TextBlock Text="候補と演出"
                                        Foreground="{DynamicResource TextBrush}"
                                        FontSize="14"
                                        FontWeight="SemiBold"
@@ -868,7 +862,17 @@
 
                             <CheckBox Content="入力する前に、次に開きそうなものを表示"
                                       Foreground="{DynamicResource TextBrush}"
-                                      IsChecked="{Binding ShowSuggestions}"/>
+                                      IsChecked="{Binding ShowSuggestions}"
+                                      Margin="0,0,0,10"/>
+
+                            <CheckBox Content="遊び心（起動の演出、検索欄のひとこと、隠しコマンド）"
+                                      Foreground="{DynamicResource TextBrush}"
+                                      IsChecked="{Binding EnablePlayfulTouches}"
+                                      Margin="0,0,0,10"/>
+
+                            <CheckBox Content="猫を飼う"
+                                      Foreground="{DynamicResource TextBrush}"
+                                      IsChecked="{Binding ShowCat}"/>
                         </StackPanel>
 
                         <!-- データ設定 -->

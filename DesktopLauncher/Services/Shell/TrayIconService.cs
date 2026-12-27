@@ -43,6 +43,11 @@ namespace DesktopLauncher.Services.Shell
             _notifyIcon.MouseClick += OnMouseClick;
         }
 
+        public void Notify(string title, string message)
+        {
+            _notifyIcon?.ShowBalloonTip(5000, title, message, ToolTipIcon.None);
+        }
+
         private void OnMouseClick(object? sender, MouseEventArgs e)
         {
             if (e.Button == MouseButtons.Left)

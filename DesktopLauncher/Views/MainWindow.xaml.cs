@@ -17,6 +17,7 @@ using DesktopLauncher.Interfaces.Services.Shell;
 using DesktopLauncher.Interfaces.Services.Search;
 using DesktopLauncher.Models;
 using DesktopLauncher.ViewModels;
+using DesktopLauncher.Views.Effects;
 
 namespace DesktopLauncher.Views
 {
@@ -40,6 +41,7 @@ namespace DesktopLauncher.Views
             _viewModel = ServiceLocator.GetService<MainViewModel>();
             _viewModel.SettingsChanged += OnSettingsChanged;
             _viewModel.RequestHideWindow += OnRequestHideWindow;
+            _viewModel.ItemLaunched += OnItemLaunched;
             _viewModel.PropertyChanged += OnViewModelPropertyChanged;
             DataContext = _viewModel;
 
@@ -57,6 +59,7 @@ namespace DesktopLauncher.Views
             // アプリにホットキーサービスを登録
             ((App)Application.Current).SetHotkeyService(_hotkeyService);
 
+            Topmost = _viewModel.Settings.StayOnTop;
             UpdateTopmostButton();
 
             // 検索ボックスにフォーカス
@@ -112,6 +115,39 @@ namespace DesktopLauncher.Views
             Dispatcher.Invoke(() => HideWindow());
         }
 
+        private void OnItemLaunched(object? sender, LauncherItemViewModel item)
+        {
+            Cat.Cheer();
+
+            // 開いた後に隠す設定では見えないため、隠すのを待たせてまで再生しない
+            if (!_viewModel.Settings.EnablePlayfulTouches || _viewModel.Settings.HideAfterLaunch || !IsVisible) return;
+
+            var button = _viewModel.HasSearchText
+                ? FindButton(SearchResultsList, item)
+                : FindButton(SuggestionsList, item) ?? FindButton(GridSlotsControl, item);
+            var icon = button == null ? null : FindDescendant<Image>(button, _ => true);
+            if (icon != null)
+            {
+                LaunchEffect.Play(EffectLayer, icon, (Brush)FindResource("AccentBrush"));
+            }
+        }
+
+        private static Button? FindButton(DependencyObject parent, LauncherItemViewModel item)
+        {
+            return FindDescendant<Button>(parent, x => x.CommandParameter == item);
+        }
+
+        private static T? FindDescendant<T>(DependencyObject parent, Func<T, bool> predicate) where T : DependencyObject
+        {
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+            {
+                var child = VisualTreeHelper.GetChild(parent, i);
+                var result = child is T match && predicate(match) ? match : FindDescendant(child, predicate);
+                if (result != null) return result;
+            }
+            return null;
+        }
+
         private void OnTrayShowRequested(object? sender, EventArgs e)
         {
             ShowWindow();
@@ -145,6 +181,7 @@ namespace DesktopLauncher.Views
             Activate();
             SearchBox.Focus();
             SearchBox.SelectAll();
+            Cat.Greet(DateTime.Now);
         }
 
         private void HideWindow()
@@ -374,6 +411,7 @@ namespace DesktopLauncher.Views
         {
             Topmost = !Topmost;
             UpdateTopmostButton();
+            _viewModel.SetStayOnTop(Topmost);
         }
 
         private void UpdateTopmostButton()
@@ -598,6 +636,7 @@ namespace DesktopLauncher.Views
         {
             _viewModel.SettingsChanged -= OnSettingsChanged;
             _viewModel.RequestHideWindow -= OnRequestHideWindow;
+            _viewModel.ItemLaunched -= OnItemLaunched;
             _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
             _suggestionTimer.Stop();
             _hotkeyService.HotkeyPressed -= OnHotkeyPressed;

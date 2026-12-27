@@ -76,6 +76,12 @@ namespace DesktopLauncher.ViewModels
         private bool _showWebSearch;
 
         [ObservableProperty]
+        private bool _enablePlayfulTouches;
+
+        [ObservableProperty]
+        private bool _showCat;
+
+        [ObservableProperty]
         private bool _isRecordingHotkey;
 
         [ObservableProperty]
@@ -134,6 +140,8 @@ namespace DesktopLauncher.ViewModels
             SearchRecentFiles = settings.SearchRecentFiles;
             ShowSuggestions = settings.ShowSuggestions;
             ShowWebSearch = settings.ShowWebSearch;
+            EnablePlayfulTouches = settings.EnablePlayfulTouches;
+            ShowCat = settings.ShowCat;
             CustomBaseColor = settings.CustomBaseColor;
             CustomTextColor = settings.CustomTextColor;
             CustomAccentColor = settings.CustomAccentColor;
@@ -265,6 +273,10 @@ namespace DesktopLauncher.ViewModels
                 SearchRecentFiles = SearchRecentFiles,
                 ShowSuggestions = ShowSuggestions,
                 ShowWebSearch = ShowWebSearch,
+                EnablePlayfulTouches = EnablePlayfulTouches,
+                ShowCat = ShowCat,
+                // 設定画面では変更しないため、ピンのボタンで選んだ状態を引き継ぐ
+                StayOnTop = _originalSettings.StayOnTop,
                 CustomBaseColor = CustomBaseColor,
                 CustomTextColor = CustomTextColor,
                 CustomAccentColor = CustomAccentColor

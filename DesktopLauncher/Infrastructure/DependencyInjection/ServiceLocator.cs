@@ -79,6 +79,7 @@ namespace DesktopLauncher.Infrastructure.DependencyInjection
             services.AddSingleton<SearchCandidateProvider>();
             services.AddSingleton<SuggestionProvider>();
             services.AddSingleton<DirectInputProvider>();
+            services.AddSingleton<PlayfulProvider>();
             services.AddTransient<MainViewModel>();
 
             ServiceProvider = services.BuildServiceProvider();

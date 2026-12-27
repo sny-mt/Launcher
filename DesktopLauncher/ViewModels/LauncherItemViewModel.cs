@@ -76,6 +76,11 @@ namespace DesktopLauncher.ViewModels
         public CategoryViewModel? CategorySet { get; set; }
 
         /// <summary>
+        /// 何かを開く代わりに実行する処理（隠しコマンドの場合のみ）
+        /// </summary>
+        public Action? Action { get; set; }
+
+        /// <summary>
         /// 切り替え先のウィンドウ（開いているウィンドウの場合のみ）
         /// </summary>
         public IntPtr WindowHandle { get; set; }

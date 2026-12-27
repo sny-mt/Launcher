@@ -1,0 +1,139 @@
+<UserControl x:Class="DesktopLauncher.Views.Controls.CatControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Width="84" Height="42"
+             Focusable="False">
+    <UserControl.Resources>
+        <!-- 毛色はテーマに合わせず固定する。明るい背景でも暗い背景でも見えるよう、明るい毛色に濃い輪郭を付ける -->
+        <SolidColorBrush x:Key="FurBrush" Color="#FFF6E9"/>
+        <SolidColorBrush x:Key="OrangeBrush" Color="#F2AC62"/>
+        <SolidColorBrush x:Key="BrownBrush" Color="#7A5C4B"/>
+        <SolidColorBrush x:Key="LineBrush" Color="#54403A"/>
+        <SolidColorBrush x:Key="PinkBrush" Color="#F7A8A8"/>
+    </UserControl.Resources>
+
+    <!-- ウィンドウのドラッグと区別してクリックを受け取るため、ボタンにする -->
+    <Button Click="Cat_Click" Focusable="False" Cursor="Hand"
+            AutomationProperties.Name="猫">
+        <Button.Template>
+            <ControlTemplate TargetType="Button">
+                <ContentPresenter/>
+            </ControlTemplate>
+        </Button.Template>
+        <Canvas Width="84" Height="42">
+            <Canvas x:Name="Cat" Width="68" Height="42">
+                <Canvas.RenderTransform>
+                    <TranslateTransform x:Name="CatMove"/>
+                </Canvas.RenderTransform>
+
+                <!-- しっぽ -->
+                <Canvas>
+                    <Canvas.RenderTransform>
+                        <RotateTransform x:Name="TailTurn" CenterX="12" CenterY="38"/>
+                    </Canvas.RenderTransform>
+                    <Path Data="M12,38 C2,40 1,28 6,25" Stroke="{StaticResource LineBrush}" StrokeThickness="8"
+                          StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                    <Path Data="M12,38 C2,40 1,28 6,25" Stroke="{StaticResource OrangeBrush}" StrokeThickness="6"
+                          StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                </Canvas>
+
+                <!-- 体 -->
+                <Canvas>
+                    <Canvas.RenderTransform>
+                        <ScaleTransform x:Name="BodyScale" CenterX="32" CenterY="42"/>
+                    </Canvas.RenderTransform>
+                    <Path Data="M7,42 C4,28 14,19 29,19 C47,19 57,28 57,42 Z" Fill="{StaticResource FurBrush}"/>
+                    <Ellipse Canvas.Left="9" Canvas.Top="17" Width="17" Height="15" Fill="{StaticResource BrownBrush}"
+                             Clip="M-2,25 C-5,11 5,2 20,2 L20,25 Z"/>
+                    <Path Data="M7,42 C4,28 14,19 29,19 C47,19 57,28 57,42 Z"
+                          Stroke="{StaticResource LineBrush}" StrokeThickness="1.2" StrokeLineJoin="Round"/>
+                </Canvas>
+
+                <!-- 前足 -->
+                <Ellipse Canvas.Left="28.5" Canvas.Top="36" Width="10" Height="6.5" Fill="{StaticResource FurBrush}"
+                         Stroke="{StaticResource LineBrush}" StrokeThickness="1.2"/>
+                <Ellipse Canvas.Left="41.5" Canvas.Top="36" Width="10" Height="6.5" Fill="{StaticResource FurBrush}"
+                         Stroke="{StaticResource LineBrush}" StrokeThickness="1.2"/>
+
+                <!-- 頭 -->
+                <Canvas>
+                    <Canvas.RenderTransform>
+                        <TranslateTransform x:Name="HeadMove" Y="4"/>
+                    </Canvas.RenderTransform>
+
+                    <!-- 耳 -->
+                    <Canvas>
+                        <Canvas.RenderTransform>
+                            <RotateTransform x:Name="LeftEarTurn" CenterX="31" CenterY="15"/>
+                        </Canvas.RenderTransform>
+                        <Path Data="M24,19 L25.5,4 L38,11 Z" Fill="{StaticResource OrangeBrush}"
+                              Stroke="{StaticResource LineBrush}" StrokeThickness="1.6" StrokeLineJoin="Round"/>
+                        <Path Data="M27,14 L27.5,7.5 L33,11 Z" Fill="{StaticResource PinkBrush}"
+                              Stroke="{StaticResource PinkBrush}" StrokeThickness="1" StrokeLineJoin="Round"/>
+                    </Canvas>
+                    <Canvas>
+                        <Canvas.RenderTransform>
+                            <RotateTransform x:Name="RightEarTurn" CenterX="49" CenterY="15"/>
+                        </Canvas.RenderTransform>
+                        <Path Data="M56,19 L54.5,4 L42,11 Z" Fill="{StaticResource BrownBrush}"
+                              Stroke="{StaticResource LineBrush}" StrokeThickness="1.6" StrokeLineJoin="Round"/>
+                        <Path Data="M53,14 L52.5,7.5 L47,11 Z" Fill="{StaticResource PinkBrush}"
+                              Stroke="{StaticResource PinkBrush}" StrokeThickness="1" StrokeLineJoin="Round"/>
+                    </Canvas>
+
+                    <!-- 顔と、三毛の模様 -->
+                    <Ellipse Canvas.Left="22" Canvas.Top="9" Width="36" Height="27" Fill="{StaticResource FurBrush}"/>
+                    <Canvas>
+                        <Canvas.Clip>
+                            <EllipseGeometry Center="40,22.5" RadiusX="18" RadiusY="13.5"/>
+                        </Canvas.Clip>
+                        <Ellipse Canvas.Left="17" Canvas.Top="3" Width="20" Height="15" Fill="{StaticResource OrangeBrush}"/>
+                        <Ellipse Canvas.Left="43" Canvas.Top="3" Width="20" Height="15" Fill="{StaticResource BrownBrush}"/>
+                    </Canvas>
+                    <Ellipse Canvas.Left="22" Canvas.Top="9" Width="36" Height="27"
+                             Stroke="{StaticResource LineBrush}" StrokeThickness="1.2"/>
+
+                    <!-- ほっぺ -->
+                    <Ellipse Canvas.Left="25" Canvas.Top="26.5" Width="6" Height="3.6" Fill="{StaticResource PinkBrush}" Opacity="0.8"/>
+                    <Ellipse Canvas.Left="49" Canvas.Top="26.5" Width="6" Height="3.6" Fill="{StaticResource PinkBrush}" Opacity="0.8"/>
+
+                    <!-- 閉じた目 / 開いた目 / うれしい目 -->
+                    <Path x:Name="ClosedEyes" Data="M29.5,23 Q32.5,26 35.5,23 M44.5,23 Q47.5,26 50.5,23"
+                          Stroke="{StaticResource LineBrush}" StrokeThickness="1.5"
+                          StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                    <Canvas x:Name="OpenEyes" Visibility="Collapsed">
+                        <Ellipse Canvas.Left="29.7" Canvas.Top="19.3" Width="5.6" Height="6.8" Fill="{StaticResource LineBrush}"/>
+                        <Ellipse Canvas.Left="44.7" Canvas.Top="19.3" Width="5.6" Height="6.8" Fill="{StaticResource LineBrush}"/>
+                        <Ellipse Canvas.Left="30.6" Canvas.Top="20.3" Width="2.2" Height="2.4" Fill="White"/>
+                        <Ellipse Canvas.Left="45.6" Canvas.Top="20.3" Width="2.2" Height="2.4" Fill="White"/>
+                    </Canvas>
+                    <Path x:Name="HappyEyes" Visibility="Collapsed"
+                          Data="M29.5,24.5 Q32.5,19.5 35.5,24.5 M44.5,24.5 Q47.5,19.5 50.5,24.5"
+                          Stroke="{StaticResource LineBrush}" StrokeThickness="1.6"
+                          StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+
+                    <!-- 鼻と口、あくびをする口 -->
+                    <Path Data="M36.8,27.6 Q38.4,30 40,27.6 Q41.6,30 43.2,27.6"
+                          Stroke="{StaticResource LineBrush}" StrokeThickness="1.1"
+                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                    <Ellipse Canvas.Left="38.7" Canvas.Top="25.6" Width="2.6" Height="1.9" Fill="{StaticResource PinkBrush}"/>
+                    <Ellipse Canvas.Left="37" Canvas.Top="27.6" Width="6" Height="6"
+                             Fill="{StaticResource PinkBrush}" Stroke="{StaticResource LineBrush}" StrokeThickness="1.1">
+                        <Ellipse.RenderTransform>
+                            <ScaleTransform x:Name="MouthScale" CenterX="3" ScaleX="0" ScaleY="0"/>
+                        </Ellipse.RenderTransform>
+                    </Ellipse>
+                </Canvas>
+            </Canvas>
+
+            <!-- ひとこと（z、♪ など） -->
+            <TextBlock x:Name="Bubble" Canvas.Left="64" Canvas.Top="3"
+                       Foreground="{DynamicResource AccentBrush}"
+                       FontSize="13" FontWeight="Bold" Opacity="0">
+                <TextBlock.RenderTransform>
+                    <TranslateTransform x:Name="BubbleMove"/>
+                </TextBlock.RenderTransform>
+            </TextBlock>
+        </Canvas>
+    </Button>
+</UserControl>

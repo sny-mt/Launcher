@@ -78,6 +78,7 @@
 | クラス | 役割 |
 |---|---|
 | `HighlightTextBlock` | 検索キーワードのハイライト表示用カスタムコントロール |
+| `CatControl` | ウィンドウの隅の猫（設定で有効にしたときだけ表示） |
 | `DragDropHelper` | ドラッグ＆ドロップ操作のヘルパー |
 | `HotkeyFormatter` | ホットキー表示文字列のフォーマッター |
 | 各種Converter | WPFバインディング用コンバーター（Bool→Visibility, Enum変換等） |
@@ -111,6 +112,7 @@ IIconService (IconService)
 | — | `SearchCandidateProvider` | 登録しなくても検索できる候補（アプリ・ウィンドウ・ファイル）の収集と更新 |
 | — | `SuggestionProvider` | 入力前に表示する候補の選択 |
 | — | `DirectInputProvider` | 入力されたURL・パスを開く候補と、Web検索の候補の作成 |
+| — | `PlayfulProvider` | 検索欄のひとことと隠しコマンド（起動の演出は `Views/Effects/LaunchEffect.cs`） |
 | `IItemOperationsService` | `ItemOperationsService` | アイテムのCRUD操作 |
 | `ICategoryOperationsService` | `CategoryOperationsService` | カテゴリのCRUD操作 |
 | `IItemTypeDetectionService` | `ItemTypeDetectionService` | パスからアイテム種別を自動判定 |

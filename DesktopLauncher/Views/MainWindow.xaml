@@ -15,7 +15,6 @@
         ResizeMode="NoResize"
         WindowStartupLocation="CenterScreen"
         ShowInTaskbar="True"
-        Topmost="True"
         AllowDrop="True"
         Drop="Window_Drop"
         DragOver="Window_DragOver"
@@ -38,6 +37,15 @@
             </ToolTip.Style>
             <TextBlock Text="{Binding PlacementTarget.DataContext.Item.Description, RelativeSource={RelativeSource AncestorType=ToolTip}}" TextWrapping="Wrap" MaxWidth="500"/>
         </ToolTip>
+        <!-- 猫がいるときは、タブと重ならないように右側を空ける -->
+        <Style x:Key="CategoryBarStyle" TargetType="ScrollViewer">
+            <Setter Property="Margin" Value="16,0,16,8"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Settings.ShowCat}" Value="True">
+                    <Setter Property="Margin" Value="16,0,112,8"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
         <ContextMenu x:Key="SearchResultContextMenu">
             <MenuItem Header="開く"
                       Command="{Binding PlacementTarget.Tag.LaunchItemCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
@@ -101,7 +109,7 @@
                 <TextBox x:Name="SearchBox"
                          Grid.Column="0"
                          Style="{StaticResource SearchTextBoxStyle}"
-                         Tag="検索... (Ctrl+E)"
+                         Tag="{Binding SearchHint}"
                          TextChanged="SearchBox_TextChanged"
                          Margin="0,0,8,0"/>
 
@@ -191,7 +199,7 @@
             </ItemsControl>
 
             <!-- カテゴリタブ（通常時） -->
-            <ScrollViewer Grid.Row="2" Margin="16,0,16,8"
+            <ScrollViewer Grid.Row="2" Style="{StaticResource CategoryBarStyle}"
                           HorizontalScrollBarVisibility="Hidden"
                           VerticalScrollBarVisibility="Disabled"
                           PreviewMouseWheel="CategoryScrollViewer_PreviewMouseWheel"
@@ -249,7 +257,7 @@
             </ScrollViewer>
 
             <!-- カテゴリタブ（検索時：マッチするカテゴリのみ表示） -->
-            <ScrollViewer Grid.Row="2" Margin="16,0,16,8"
+            <ScrollViewer Grid.Row="2" Style="{StaticResource CategoryBarStyle}"
                           HorizontalScrollBarVisibility="Hidden"
                           VerticalScrollBarVisibility="Disabled"
                           PreviewMouseWheel="CategoryScrollViewer_PreviewMouseWheel"
@@ -304,6 +312,14 @@
                 </ItemsControl>
             </ScrollViewer>
 
+
+            <!-- 猫（設定で有効にしたときだけ、タイルの上端に座る） -->
+            <controls:CatControl x:Name="Cat"
+                                 Grid.Row="2"
+                                 HorizontalAlignment="Right"
+                                 VerticalAlignment="Bottom"
+                                 Margin="0,0,16,0"
+                                 Visibility="{Binding Settings.ShowCat, Converter={StaticResource BoolToVisibilityConverter}}"/>
 
             <!-- アイテムグリッド -->
             <Grid Grid.Row="3" Margin="16,0,16,16" Background="Transparent"
@@ -659,6 +675,8 @@
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
 
+            <!-- アイテムを開いた瞬間の演出（操作の邪魔にならないよう、クリックは下に通す） -->
+            <Canvas x:Name="EffectLayer" Grid.RowSpan="4" IsHitTestVisible="False"/>
         </Grid>
     </Border>
 </Window>

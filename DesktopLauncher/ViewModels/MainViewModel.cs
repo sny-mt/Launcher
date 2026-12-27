@@ -48,6 +48,7 @@ namespace DesktopLauncher.ViewModels
         private readonly IUsageHistoryService _usageHistoryService;
         private readonly SuggestionProvider _suggestionProvider;
         private readonly DirectInputProvider _directInputProvider;
+        private readonly PlayfulProvider _playfulProvider;
 
         [ObservableProperty]
         private ObservableCollection<CategoryViewModel> _categories;
@@ -76,6 +77,9 @@ namespace DesktopLauncher.ViewModels
         [ObservableProperty]
         private int _gridRows = 5;
 
+        private const string DefaultSearchHint = "検索... (Ctrl+E)";
+        private const int LongToastDurationMs = 8000;
+
         // カテゴリをまとめて開くとき、これより多ければ確認する
         private const int MaxSetItemsWithoutConfirm = 8;
 
@@ -93,6 +97,12 @@ namespace DesktopLauncher.ViewModels
 
         [ObservableProperty]
         private string _searchText = string.Empty;
+
+        /// <summary>
+        /// 何も入力していないときに、検索欄に薄く表示する文字
+        /// </summary>
+        [ObservableProperty]
+        private string _searchHint = DefaultSearchHint;
 
         [ObservableProperty]
         private AppSettings _settings;
@@ -139,6 +149,11 @@ namespace DesktopLauncher.ViewModels
 
         public event EventHandler? RequestHideWindow;
 
+        /// <summary>
+        /// アイテムを開いた、または切り替えたときに発火するイベント
+        /// </summary>
+        public event EventHandler<LauncherItemViewModel>? ItemLaunched;
+
         public MainViewModel(
             IItemRepository itemRepository,
             ICategoryRepository categoryRepository,
@@ -155,7 +170,8 @@ namespace DesktopLauncher.ViewModels
             SearchCandidateProvider searchCandidateProvider,
             IUsageHistoryService usageHistoryService,
             SuggestionProvider suggestionProvider,
-            DirectInputProvider directInputProvider)
+            DirectInputProvider directInputProvider,
+            PlayfulProvider playfulProvider)
         {
             _itemRepository = itemRepository;
             _categoryRepository = categoryRepository;
@@ -173,6 +189,7 @@ namespace DesktopLauncher.ViewModels
             _usageHistoryService = usageHistoryService;
             _suggestionProvider = suggestionProvider;
             _directInputProvider = directInputProvider;
+            _playfulProvider = playfulProvider;
             _searchCandidateProvider.Updated += OnSearchCandidatesUpdated;
 
             _categories = new ObservableCollection<CategoryViewModel>();
@@ -401,7 +418,13 @@ namespace DesktopLauncher.ViewModels
             if (_hasLaunchedSinceShown) SearchText = string.Empty;
             _hasLaunchedSinceShown = false;
 
+            UpdateSearchHint();
             RefreshSuggestions();
+        }
+
+        private void UpdateSearchHint()
+        {
+            SearchHint = Settings.EnablePlayfulTouches ? _playfulProvider.GetGreeting(DateTime.Now) : DefaultSearchHint;
         }
 
         /// <summary>
@@ -548,10 +571,15 @@ namespace DesktopLauncher.ViewModels
             var direct = _directInputProvider.CreateDirectItem(SearchText);
             if (direct != null && !_searchMatches.Any(x => string.Equals(x.Item.Path, direct.Path, StringComparison.OrdinalIgnoreCase)))
             {
-                // 入力と同じ名前のアイテムがあれば、そちらを優先する
-                var hasSameName = _searchMatches.Any(x =>
-                    string.Equals(x.Item.Name, SearchText.Trim(), StringComparison.OrdinalIgnoreCase));
-                _searchMatches.Insert(hasSameName ? _searchMatches.Count : 0, (direct, null));
+                InsertDirectMatch(direct);
+            }
+
+            if (Settings.EnablePlayfulTouches)
+            {
+                var secret = _playfulProvider.CreateSecretItem(
+                    SearchText, Categories.SelectMany(x => x.Items).ToList(), DateTime.Now,
+                    LaunchItem, message => ShowToast(message, ToastType.Info, LongToastDurationMs));
+                if (secret != null) InsertDirectMatch(secret);
             }
 
             // アプリの一覧を読み込む前は、見つからないと決まっていないため表示しない
@@ -559,6 +587,14 @@ namespace DesktopLauncher.ViewModels
 
             var webSearch = _directInputProvider.CreateWebSearchItem(SearchText);
             if (webSearch != null) _searchMatches.Add((webSearch, null));
+        }
+
+        private void InsertDirectMatch(LauncherItemViewModel item)
+        {
+            // 入力と同じ名前のアイテムがあれば、そちらを優先する
+            var hasSameName = _searchMatches.Any(x =>
+                string.Equals(x.Item.Name, SearchText.Trim(), StringComparison.OrdinalIgnoreCase));
+            _searchMatches.Insert(hasSameName ? _searchMatches.Count : 0, (item, null));
         }
 
         /// <summary>
@@ -668,6 +704,13 @@ namespace DesktopLauncher.ViewModels
         {
             if (item == null) return;
 
+            if (item.Action != null)
+            {
+                _hasLaunchedSinceShown = true;
+                item.Action();
+                return;
+            }
+
             // 切り替えると手前のウィンドウが変わるため、先に調べておく
             var contextKey = GetFrontWindowKey();
 
@@ -696,6 +739,7 @@ namespace DesktopLauncher.ViewModels
                 _usageHistoryService.Record(item.HistoryKey, contextKey, DateTime.Now);
             }
             _hasLaunchedSinceShown = true;
+            ItemLaunched?.Invoke(this, item);
 
             if (item.IsRegistered)
             {
@@ -1035,6 +1079,15 @@ namespace DesktopLauncher.ViewModels
             ShowToast($"カテゴリ '{categoryName}' を削除しました");
         }
 
+        /// <summary>
+        /// ウィンドウを常に最前面に表示するかを変更し、次回の起動でも引き継ぐ
+        /// </summary>
+        public void SetStayOnTop(bool stayOnTop)
+        {
+            Settings.StayOnTop = stayOnTop;
+            _settingsRepository.Save(Settings);
+        }
+
         [RelayCommand]
         private void ShowSettings()
         {
@@ -1046,6 +1099,7 @@ namespace DesktopLauncher.ViewModels
                 Settings = settingsWindow.ResultSettings;
                 RefreshGridSlots();
                 RefreshSuggestions();
+                UpdateSearchHint();
                 SettingsChanged?.Invoke(this, Settings);
                 ShowToast("設定を保存しました");
             }
@@ -1140,9 +1194,9 @@ namespace DesktopLauncher.ViewModels
         /// <summary>
         /// トースト通知を表示する
         /// </summary>
-        public void ShowToast(string message, ToastType type = ToastType.Success)
+        public void ShowToast(string message, ToastType type = ToastType.Success, int durationMs = 3000)
         {
-            var toast = new ToastViewModel(message, type);
+            var toast = new ToastViewModel(message, type, durationMs);
             toast.CloseRequested += (s, e) =>
             {
                 if (s is ToastViewModel t)

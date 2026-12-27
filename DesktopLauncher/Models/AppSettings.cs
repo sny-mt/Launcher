@@ -95,6 +95,21 @@ namespace DesktopLauncher.Models
         public bool ShowWebSearch { get; set; } = true;
 
         /// <summary>
+        /// 起動の演出、検索欄のひとこと、隠しコマンドを有効にする
+        /// </summary>
+        public bool EnablePlayfulTouches { get; set; } = true;
+
+        /// <summary>
+        /// ウィンドウの隅に猫を表示する
+        /// </summary>
+        public bool ShowCat { get; set; } = false;
+
+        /// <summary>
+        /// ウィンドウを常に最前面に表示するか（ピンのボタンで切り替える）
+        /// </summary>
+        public bool StayOnTop { get; set; } = true;
+
+        /// <summary>
         /// カスタムテーマ - ベースカラー（背景色）HEX形式
         /// </summary>
         public string CustomBaseColor { get; set; } = "#1E1E1E";

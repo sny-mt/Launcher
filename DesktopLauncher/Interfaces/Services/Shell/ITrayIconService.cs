@@ -21,5 +21,10 @@ namespace DesktopLauncher.Interfaces.Services.Shell
         /// トレイアイコンを表示する
         /// </summary>
         void Show();
+
+        /// <summary>
+        /// 作業を中断させずに、画面の隅に通知を表示する
+        /// </summary>
+        void Notify(string title, string message);
     }
 }

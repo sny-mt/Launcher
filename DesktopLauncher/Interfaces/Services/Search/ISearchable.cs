@@ -27,7 +27,10 @@ namespace DesktopLauncher.Interfaces.Services.Search
         DirectInput,
 
         /// <summary>検索語をWebで検索する</summary>
-        WebSearch
+        WebSearch,
+
+        /// <summary>隠しコマンド</summary>
+        Secret
     }
 
     /// <summary>
