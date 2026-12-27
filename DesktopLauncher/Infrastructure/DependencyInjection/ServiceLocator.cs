@@ -52,12 +52,16 @@ namespace DesktopLauncher.Infrastructure.DependencyInjection
 
             // 基盤サービス（シングルトン）
             services.AddSingleton<IHotkeyService, HotkeyService>();
+            services.AddSingleton<ITrayIconService, TrayIconService>();
             services.AddSingleton<IPathIconService, PathIconService>();
             services.AddSingleton<IImageCodecService, ImageCodecService>();
             services.AddSingleton<IFaviconService, FaviconService>();
             services.AddSingleton<IIconService, IconService>();
             services.AddSingleton<ILauncherService, LauncherService>();
             services.AddSingleton<ISearchService, SearchService>();
+            services.AddSingleton<ISearchHistoryService, SearchHistoryService>();
+            services.AddSingleton<IShellItemService, ShellItemService>();
+            services.AddSingleton<IOpenWindowService, OpenWindowService>();
             services.AddSingleton<IDialogService, DialogService>();
 
             // 新規サービス（シングルトン）
@@ -70,6 +74,7 @@ namespace DesktopLauncher.Infrastructure.DependencyInjection
             services.AddSingleton<IDataExportService, DataExportService>();
 
             // ViewModels
+            services.AddSingleton<SearchCandidateProvider>();
             services.AddTransient<MainViewModel>();
 
             ServiceProvider = services.BuildServiceProvider();

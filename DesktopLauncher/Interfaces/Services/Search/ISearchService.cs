@@ -14,6 +14,6 @@ namespace DesktopLauncher.Interfaces.Services.Search
         /// <param name="items">検索対象のアイテム一覧</param>
         /// <param name="query">検索クエリ</param>
         /// <returns>マッチしたアイテム一覧（スコア順）</returns>
-        IEnumerable<LauncherItem> Search(IEnumerable<LauncherItem> items, string query);
+        IEnumerable<T> Search<T>(IEnumerable<T> items, string query) where T : ISearchable;
     }
 }

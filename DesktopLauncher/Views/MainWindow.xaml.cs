@@ -1,9 +1,12 @@
 using System;
+using System.ComponentModel;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Threading;
 using DesktopLauncher.Infrastructure.DependencyInjection;
 using DesktopLauncher.Infrastructure.Helpers;
 using DesktopLauncher.Interfaces.Services.Icons;
@@ -24,6 +27,7 @@ namespace DesktopLauncher.Views
     {
         private readonly MainViewModel _viewModel;
         private readonly IHotkeyService _hotkeyService;
+        private readonly ITrayIconService _trayIconService;
         private readonly IItemTypeDetectionService _itemTypeDetectionService;
         private readonly DragDropHelper _dragDropHelper;
 
@@ -34,11 +38,15 @@ namespace DesktopLauncher.Views
             _viewModel = ServiceLocator.GetService<MainViewModel>();
             _viewModel.SettingsChanged += OnSettingsChanged;
             _viewModel.RequestHideWindow += OnRequestHideWindow;
-            _viewModel.RequestDeactivate += OnRequestDeactivate;
+            _viewModel.PropertyChanged += OnViewModelPropertyChanged;
             DataContext = _viewModel;
 
             _hotkeyService = ServiceLocator.GetService<IHotkeyService>();
             _hotkeyService.HotkeyPressed += OnHotkeyPressed;
+
+            _trayIconService = ServiceLocator.GetService<ITrayIconService>();
+            _trayIconService.ShowRequested += OnTrayShowRequested;
+            _trayIconService.ExitRequested += OnTrayExitRequested;
 
             _itemTypeDetectionService = ServiceLocator.GetService<IItemTypeDetectionService>();
             _dragDropHelper = new DragDropHelper();
@@ -46,35 +54,46 @@ namespace DesktopLauncher.Views
             // アプリにホットキーサービスを登録
             ((App)Application.Current).SetHotkeyService(_hotkeyService);
 
-            Loaded += MainWindow_Loaded;
+            UpdateTopmostButton();
+
+            // 検索ボックスにフォーカス
+            Loaded += (s, e) => SearchBox.Focus();
         }
 
-        private void MainWindow_Loaded(object sender, RoutedEventArgs e)
+        /// <summary>
+        /// 常駐を開始する
+        /// </summary>
+        /// <param name="startHidden">ウィンドウを表示せずトレイに格納した状態で開始するか</param>
+        public void Start(bool startHidden)
         {
-            // ホットキーを登録
+            _trayIconService.Show();
+            _ = _viewModel.RefreshSearchCandidatesAsync();
+
+            if (!startHidden)
+            {
+                ShowWindow();
+            }
+
+            // ホットキーを登録（ウィンドウが非表示でもハンドルは作成される）
             var settings = _viewModel.Settings;
             if (!_hotkeyService.Register(settings.HotkeyModifiers, settings.HotkeyKey))
             {
+                // ホットキーで呼び出せないため、必ずウィンドウを表示しておく
+                ShowWindow();
                 MessageBox.Show(
                     "ホットキーの登録に失敗しました。\n他のアプリケーションで使用されている可能性があります。",
                     "警告",
                     MessageBoxButton.OK,
                     MessageBoxImage.Warning);
             }
-
-            // 前面固定ボタンの初期状態を設定
-            TopmostButton.ToolTip = Topmost ? "前面固定 (ON)" : "前面固定 (OFF)";
-            TopmostButton.Opacity = Topmost ? 1.0 : 0.5;
-
-            // 検索ボックスにフォーカス
-            SearchBox.Focus();
         }
 
         private void OnHotkeyPressed(object? sender, EventArgs e)
         {
             Dispatcher.Invoke(() =>
             {
-                if (IsVisible)
+                // ダイアログ表示中は隠さず、ダイアログを前面に出す（ShowWindow側で処理）
+                if (IsVisible && IsActive && WindowState != WindowState.Minimized)
                 {
                     HideWindow();
                 }
@@ -90,20 +109,33 @@ namespace DesktopLauncher.Views
             Dispatcher.Invoke(() => HideWindow());
         }
 
-        private void OnRequestDeactivate(object? sender, EventArgs e)
+        private void OnTrayShowRequested(object? sender, EventArgs e)
         {
-            Dispatcher.Invoke(() =>
-            {
-                // 最前面を解除して後ろに回る
-                Topmost = false;
-                TopmostButton.ToolTip = "前面固定 (OFF)";
-                TopmostButton.Opacity = 0.5;
-            });
+            ShowWindow();
         }
 
-        private void ShowWindow()
+        private void OnTrayExitRequested(object? sender, EventArgs e)
         {
+            ((App)Application.Current).ExitApplication();
+        }
+
+        /// <summary>
+        /// ウィンドウを表示して前面に出す
+        /// </summary>
+        public void ShowWindow()
+        {
+            // ダイアログ表示中はメインウィンドウを操作できないため、ダイアログを前面に出す
+            if (ComponentDispatcher.IsThreadModal)
+            {
+                OwnedWindows.Cast<Window>().LastOrDefault(w => w.IsVisible)?.Activate();
+                return;
+            }
+
             Show();
+            if (WindowState == WindowState.Minimized)
+            {
+                WindowState = WindowState.Normal;
+            }
             Activate();
             SearchBox.Focus();
             SearchBox.SelectAll();
@@ -113,6 +145,30 @@ namespace DesktopLauncher.Views
         {
             Hide();
             _viewModel.SearchText = string.Empty;
+        }
+
+        private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(MainViewModel.SearchText) ||
+                e.PropertyName == nameof(MainViewModel.SelectedSlotIndex))
+            {
+                ScrollToSelectedSearchResult();
+            }
+        }
+
+        private void ScrollToSelectedSearchResult()
+        {
+            if (!_viewModel.HasSearchText || _viewModel.SelectedSlotIndex < 0) return;
+
+            // 結果の差し替え直後は行が未生成のため、レイアウト後に実行する
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+            {
+                var index = _viewModel.SelectedSlotIndex;
+                if (index >= 0 && index < _viewModel.SearchResults.Count)
+                {
+                    SearchResultsList.ScrollIntoView(_viewModel.SearchResults[index]);
+                }
+            }));
         }
 
         private void Window_Drop(object sender, DragEventArgs e)
@@ -146,10 +202,8 @@ namespace DesktopLauncher.Views
         private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
         {
             var hasSearchText = !string.IsNullOrEmpty(_viewModel.SearchText);
-            var hasSlotSelection = _viewModel.SelectedSlotIndex >= 0;
-
-            // 検索中で左右キー: スロット選択がなければテキスト編集用に使用
-            var allowLeftRight = !hasSearchText || hasSlotSelection;
+            // 検索直後に自動選択された先頭の結果は、利用者による選択とは区別する
+            var hasUserSelection = _viewModel.SelectedSlotIndex >= 0 && !_viewModel.IsAutoSelected;
 
             if (e.Key == Key.E && Keyboard.Modifiers == ModifierKeys.Control)
             {
@@ -161,8 +215,8 @@ namespace DesktopLauncher.Views
             }
             else if (e.Key == Key.Escape)
             {
-                // 検索中でスロット選択がある場合は選択解除
-                if (hasSearchText && hasSlotSelection)
+                // 検索結果を選択中の場合は先頭の結果に戻す
+                if (hasSearchText && hasUserSelection)
                 {
                     _viewModel.ResetSelection();
                     SearchBox.Focus();
@@ -176,7 +230,7 @@ namespace DesktopLauncher.Views
             }
             else if (e.Key == Key.Tab)
             {
-                // Tab: 次のカテゴリ、Shift+Tab: 前のカテゴリ
+                // Tab: 次のカテゴリ、Shift+Tab: 前のカテゴリ（検索中は結果の絞り込み）
                 if (Keyboard.Modifiers == ModifierKeys.Shift)
                 {
                     _viewModel.SelectPreviousCategory();
@@ -187,12 +241,12 @@ namespace DesktopLauncher.Views
                 }
                 e.Handled = true;
             }
-            else if (e.Key == Key.Left && allowLeftRight)
+            else if (e.Key == Key.Left && !hasSearchText)
             {
                 _viewModel.NavigateSlot(-1, 0);
                 e.Handled = true;
             }
-            else if (e.Key == Key.Right && allowLeftRight)
+            else if (e.Key == Key.Right && !hasSearchText)
             {
                 _viewModel.NavigateSlot(1, 0);
                 e.Handled = true;
@@ -209,18 +263,19 @@ namespace DesktopLauncher.Views
             }
             else if (e.Key == Key.Enter)
             {
-                // 選択中のアイテムを起動
+                // 選択中のアイテムを起動（検索中は先頭の結果が自動選択されている）
                 var selectedItem = _viewModel.GetSelectedItem();
                 if (selectedItem != null)
                 {
-                    _viewModel.LaunchItemCommand.Execute(selectedItem);
-                    e.Handled = true;
-                }
-                else if (!hasSlotSelection && _viewModel.DisplayedItems.Any())
-                {
-                    // スロット選択がなく、表示アイテムがある場合のみ最初のアイテムを起動
-                    var firstItem = _viewModel.DisplayedItems.First();
-                    _viewModel.LaunchItemCommand.Execute(firstItem);
+                    // Ctrl+Enter: ウィンドウが開いていても新しく開く
+                    if (Keyboard.Modifiers == ModifierKeys.Control)
+                    {
+                        _viewModel.LaunchNewInstanceCommand.Execute(selectedItem);
+                    }
+                    else
+                    {
+                        _viewModel.LaunchItemCommand.Execute(selectedItem);
+                    }
                     e.Handled = true;
                 }
             }
@@ -271,6 +326,11 @@ namespace DesktopLauncher.Views
         private void TopmostButton_Click(object sender, RoutedEventArgs e)
         {
             Topmost = !Topmost;
+            UpdateTopmostButton();
+        }
+
+        private void UpdateTopmostButton()
+        {
             TopmostButton.ToolTip = Topmost ? "前面固定 (ON)" : "前面固定 (OFF)";
             TopmostButton.Opacity = Topmost ? 1.0 : 0.5;
         }
@@ -313,7 +373,8 @@ namespace DesktopLauncher.Views
 
         private void CloseButton_Click(object sender, RoutedEventArgs e)
         {
-            Close();
+            // 終了はトレイアイコンから行う
+            HideWindow();
         }
 
 
@@ -458,12 +519,36 @@ namespace DesktopLauncher.Views
 
         #endregion
 
+        protected override void OnActivated(EventArgs e)
+        {
+            base.OnActivated(e);
+
+            // 他のアプリを使っている間に変わったウィンドウやファイルを反映する
+            _ = _viewModel.RefreshSearchCandidatesAsync();
+        }
+
+        protected override void OnClosing(CancelEventArgs e)
+        {
+            base.OnClosing(e);
+
+            // Alt+F4などで閉じられた場合も、終了せずに隠す
+            if (!((App)Application.Current).IsExiting)
+            {
+                e.Cancel = true;
+                // Closing中はHideを呼べないため、処理が終わってから隠す
+                Dispatcher.BeginInvoke(new Action(HideWindow));
+            }
+        }
+
         protected override void OnClosed(EventArgs e)
         {
             _viewModel.SettingsChanged -= OnSettingsChanged;
             _viewModel.RequestHideWindow -= OnRequestHideWindow;
-            _viewModel.RequestDeactivate -= OnRequestDeactivate;
+            _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
             _hotkeyService.HotkeyPressed -= OnHotkeyPressed;
+            _trayIconService.ShowRequested -= OnTrayShowRequested;
+            _trayIconService.ExitRequested -= OnTrayExitRequested;
+            _trayIconService.Dispose();
             base.OnClosed(e);
         }
     }

@@ -15,5 +15,10 @@ namespace DesktopLauncher.Interfaces.Services.Shell
         /// </summary>
         /// <param name="enable">有効にする場合はtrue</param>
         void SetEnabled(bool enable);
+
+        /// <summary>
+        /// 自動起動を示す引数がない旧形式の登録を、現在の形式に更新する
+        /// </summary>
+        void UpgradeRegistration();
     }
 }

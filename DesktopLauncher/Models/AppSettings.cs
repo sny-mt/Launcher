@@ -1,5 +1,6 @@
 using System.Windows.Input;
 using DesktopLauncher.Models.Enums;
+using Newtonsoft.Json;
 
 namespace DesktopLauncher.Models
 {
@@ -59,14 +60,29 @@ namespace DesktopLauncher.Models
         public bool StartWithWindows { get; set; } = false;
 
         /// <summary>
-        /// 起動時に最小化
+        /// Windows起動時の自動起動では、ウィンドウを表示せずトレイに格納する
         /// </summary>
         public bool StartMinimized { get; set; } = true;
 
         /// <summary>
         /// アイテム起動後にウィンドウを隠す
         /// </summary>
-        public bool HideAfterLaunch { get; set; } = true;
+        /// <remarks>
+        /// 以前は設定が動作に反映されておらず、初期値のtrueが "HideAfterLaunch" として保存されていた。
+        /// 利用者が選んだ値ではないため、別名で保存して古い値を引き継がない。
+        /// </remarks>
+        [JsonProperty("HideWindowAfterLaunch")]
+        public bool HideAfterLaunch { get; set; } = false;
+
+        /// <summary>
+        /// 開いているウィンドウを検索対象にする
+        /// </summary>
+        public bool SearchOpenWindows { get; set; } = true;
+
+        /// <summary>
+        /// 最近使ったファイルを検索対象にする
+        /// </summary>
+        public bool SearchRecentFiles { get; set; } = true;
 
         /// <summary>
         /// カスタムテーマ - ベースカラー（背景色）HEX形式

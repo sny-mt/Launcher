@@ -62,6 +62,26 @@ namespace DesktopLauncher.Services.Operations
         }
 
         /// <inheritdoc/>
+        public LauncherItemViewModel RegisterCandidate(LauncherItemViewModel app, CategoryViewModel category)
+        {
+            var item = new LauncherItem
+            {
+                Name = app.Name,
+                Path = app.Path,
+                ItemType = app.ItemType,
+                CategoryId = category.Id,
+                IconBase64 = app.Icon != null ? _iconService.ConvertToBase64(app.Icon) : null
+            };
+
+            _itemRepository.Add(item);
+            _itemRepository.Save();
+
+            var itemVm = new LauncherItemViewModel(item, _iconService);
+            category.Items.Add(itemVm);
+            return itemVm;
+        }
+
+        /// <inheritdoc/>
         public LauncherItemViewModel? AddItemToSlot(string path, CategoryViewModel category, int targetSlot, int totalSlots)
         {
             if (category == null || string.IsNullOrEmpty(path)) return null;

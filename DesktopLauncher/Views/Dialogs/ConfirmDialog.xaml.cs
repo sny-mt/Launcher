@@ -47,14 +47,10 @@ namespace DesktopLauncher.Views.Dialogs
 
         private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
         {
+            // Enterはここで処理せず、フォーカス中のボタンに任せる
             if (e.Key == Key.Escape)
             {
                 DialogResult = false;
-                Close();
-            }
-            else if (e.Key == Key.Enter)
-            {
-                DialogResult = true;
                 Close();
             }
         }

@@ -16,6 +16,11 @@ namespace DesktopLauncher.Interfaces.Services.Operations
         LauncherItemViewModel? AddItem(string path, CategoryViewModel category);
 
         /// <summary>
+        /// 検索で見つけたアプリやファイルをカテゴリに登録する
+        /// </summary>
+        LauncherItemViewModel RegisterCandidate(LauncherItemViewModel app, CategoryViewModel category);
+
+        /// <summary>
         /// 指定スロットにアイテムを追加する
         /// </summary>
         /// <param name="path">ファイルパスまたはURL</param>

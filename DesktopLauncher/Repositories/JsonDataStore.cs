@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
+using DesktopLauncher.Infrastructure.Helpers;
 using DesktopLauncher.Models;
 using Newtonsoft.Json;
 
@@ -58,19 +59,7 @@ namespace DesktopLauncher.Repositories
                     TypeNameHandling = TypeNameHandling.None
                 });
 
-                var tempFilePath = $"{_filePath}.tmp";
-                var backupFilePath = $"{_filePath}.bak";
-
-                File.WriteAllText(tempFilePath, json, Encoding.UTF8);
-
-                if (File.Exists(_filePath))
-                {
-                    File.Replace(tempFilePath, _filePath, backupFilePath, true);
-                }
-                else
-                {
-                    File.Move(tempFilePath, _filePath);
-                }
+                AtomicFile.WriteAllText(_filePath, json, $"{_filePath}.bak");
             }
         }
 

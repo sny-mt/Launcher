@@ -64,6 +64,12 @@ namespace DesktopLauncher.ViewModels
         private bool _hideAfterLaunch;
 
         [ObservableProperty]
+        private bool _searchOpenWindows;
+
+        [ObservableProperty]
+        private bool _searchRecentFiles;
+
+        [ObservableProperty]
         private bool _isRecordingHotkey;
 
         [ObservableProperty]
@@ -118,6 +124,8 @@ namespace DesktopLauncher.ViewModels
             StartWithWindows = settings.StartWithWindows;
             StartMinimized = settings.StartMinimized;
             HideAfterLaunch = settings.HideAfterLaunch;
+            SearchOpenWindows = settings.SearchOpenWindows;
+            SearchRecentFiles = settings.SearchRecentFiles;
             CustomBaseColor = settings.CustomBaseColor;
             CustomTextColor = settings.CustomTextColor;
             CustomAccentColor = settings.CustomAccentColor;
@@ -245,6 +253,8 @@ namespace DesktopLauncher.ViewModels
                 StartWithWindows = StartWithWindows,
                 StartMinimized = StartMinimized,
                 HideAfterLaunch = HideAfterLaunch,
+                SearchOpenWindows = SearchOpenWindows,
+                SearchRecentFiles = SearchRecentFiles,
                 CustomBaseColor = CustomBaseColor,
                 CustomTextColor = CustomTextColor,
                 CustomAccentColor = CustomAccentColor

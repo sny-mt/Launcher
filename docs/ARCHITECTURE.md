@@ -103,12 +103,17 @@ IIconService (IconService)
 |---|---|---|
 | `ILauncherService` | `LauncherService` | アイテムの起動・ファイル位置表示 |
 | `ISearchService` | `SearchService` | 部分一致検索（スペース区切りOR検索） |
+| `ISearchHistoryService` | `SearchHistoryService` | 検索語と選択結果の学習（`search_history.json` に保存） |
+| `IShellItemService` | `ShellItemService` | インストール済みアプリ・最近使ったファイルの一覧とアイコンの取得（専用STAスレッド） |
+| `IOpenWindowService` | `OpenWindowService` | 開いているウィンドウの一覧と切り替え |
+| — | `SearchCandidateProvider` | 登録しなくても検索できる候補（アプリ・ウィンドウ・ファイル）の収集と更新 |
 | `IItemOperationsService` | `ItemOperationsService` | アイテムのCRUD操作 |
 | `ICategoryOperationsService` | `CategoryOperationsService` | カテゴリのCRUD操作 |
 | `IItemTypeDetectionService` | `ItemTypeDetectionService` | パスからアイテム種別を自動判定 |
 | `IGridPositioningService` | `GridPositioningService` | グリッドレイアウトの配置計算 |
 | `IThemeService` | `ThemeService` | テーマ/アクセントカラーの切替 |
 | `IHotkeyService` | `HotkeyService` | グローバルホットキーの登録・解除 |
+| `ITrayIconService` | `TrayIconService` | タスクトレイアイコン（表示・終了） |
 | `IStartupService` | `StartupService` | Windows起動時の自動起動設定 |
 | `IDialogService` | `DialogService` | ダイアログ表示の抽象化 |
 | — | `UrlHelper` | URL判定ユーティリティ |
@@ -190,12 +195,16 @@ graph TD
         ICS[ImageCodecService]
         LS[LauncherService]
         SS[SearchService]
+        SHS[SearchHistoryService]
+        SIS[ShellItemService]
+        OWS[OpenWindowService]
         IOS[ItemOperationsService]
         COS[CategoryOperationsService]
         ITDS[ItemTypeDetectionService]
         GPS[GridPositioningService]
         TS[ThemeService]
         HKS[HotkeyService]
+        TIS[TrayIconService]
         DS[DialogService]
     end
 
@@ -232,10 +241,10 @@ graph TD
 
 ```
 App.Application_Startup
-  → シングルインスタンスチェック（Mutex）
+  → シングルインスタンスチェック（Mutex。起動済みなら既存側に表示を依頼して終了）
   → ServiceLocator.Initialize()（DIコンテナ構築）
   → テーマ・カラー・透明度を適用
-  → MainWindow 表示
+  → MainWindow.Start()（トレイアイコン表示・ホットキー登録。自動起動かつ StartMinimized が ON の場合以外はウィンドウも表示）
 ```
 
 ### アイテム検索
@@ -244,10 +253,11 @@ App.Application_Startup
 SearchText変更
   → MainViewModel.OnSearchTextChanged()
   → FilterItems()
-    → 全カテゴリに対して SearchService.Search() でマッチ数算出
+    → 全カテゴリのアイテムと、SearchCandidateProvider の候補を SearchService.Search() でまとめて検索（学習による加点を含む）
     → FilteredCategories をマッチ数降順で更新
-    → 選択カテゴリのアイテムをスコア順に DisplayedItems へ
-    → SearchGridSlots を先頭詰めで生成
+    → スコア順に DisplayedItems へ（SearchCategoryFilter があれば絞り込み）
+    → SearchResults を1件1行で生成（ListBoxの仮想化により、見える行だけ描画）
+  → 先頭の結果を自動選択
 ```
 
 ### アイテム起動
@@ -256,5 +266,5 @@ SearchText変更
 タイルクリック / Enter
   → MainViewModel → LauncherService.Launch(item)
   → Process.Start() で対象を起動
-  → 設定に応じてウィンドウを非表示
+  → HideAfterLaunch が ON ならウィンドウを非表示
 ```

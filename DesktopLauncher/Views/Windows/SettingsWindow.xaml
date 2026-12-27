@@ -823,7 +823,7 @@
                                       IsChecked="{Binding StartWithWindows}"
                                       Margin="0,0,0,10"/>
 
-                            <CheckBox Content="起動時に最小化（トレイに格納）"
+                            <CheckBox Content="自動起動時はトレイに格納"
                                       Foreground="{DynamicResource TextBrush}"
                                       IsChecked="{Binding StartMinimized}"
                                       Margin="0,0,0,20"/>
@@ -836,7 +836,23 @@
 
                             <CheckBox Content="アイテム起動後にウィンドウを隠す"
                                       Foreground="{DynamicResource TextBrush}"
-                                      IsChecked="{Binding HideAfterLaunch}"/>
+                                      IsChecked="{Binding HideAfterLaunch}"
+                                      Margin="0,0,0,20"/>
+
+                            <TextBlock Text="検索対象"
+                                       Foreground="{DynamicResource TextBrush}"
+                                       FontSize="14"
+                                       FontWeight="SemiBold"
+                                       Margin="0,0,0,12"/>
+
+                            <CheckBox Content="開いているウィンドウ"
+                                      Foreground="{DynamicResource TextBrush}"
+                                      IsChecked="{Binding SearchOpenWindows}"
+                                      Margin="0,0,0,10"/>
+
+                            <CheckBox Content="最近使ったファイル"
+                                      Foreground="{DynamicResource TextBrush}"
+                                      IsChecked="{Binding SearchRecentFiles}"/>
                         </StackPanel>
 
                         <!-- データ設定 -->

@@ -15,6 +15,11 @@ namespace DesktopLauncher.Services.Shell
     /// </summary>
     public class StartupService : IStartupService
     {
+        /// <summary>
+        /// Windows起動時の自動起動であることを示すコマンドライン引数
+        /// </summary>
+        public const string AutoStartArgument = "--autostart";
+
         private const string AppName = "DesktopLauncher";
         private const string RunKeyPath = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
 
@@ -53,7 +58,7 @@ namespace DesktopLauncher.Services.Shell
 
                 if (enable)
                 {
-                    key.SetValue(AppName, $"\"{exePath}\"");
+                    key.SetValue(AppName, $"\"{exePath}\" {AutoStartArgument}");
                 }
                 else
                 {
@@ -63,6 +68,26 @@ namespace DesktopLauncher.Services.Shell
             catch (Exception ex)
             {
                 Debug.WriteLine($"SetEnabled failed: {ex.Message}");
+            }
+        }
+
+        /// <inheritdoc/>
+        public void UpgradeRegistration()
+        {
+            try
+            {
+                var exePath = System.Reflection.Assembly.GetExecutingAssembly().Location;
+                using var key = Registry.CurrentUser.OpenSubKey(RunKeyPath, false);
+
+                // このexeが旧形式で登録されている場合だけ書き換える
+                if (string.Equals(key?.GetValue(AppName) as string, $"\"{exePath}\"", StringComparison.OrdinalIgnoreCase))
+                {
+                    SetEnabled(true);
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"UpgradeRegistration failed: {ex.Message}");
             }
         }
     }

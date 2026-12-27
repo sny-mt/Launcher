@@ -62,7 +62,7 @@ private void LaunchItem(LauncherItemViewModel? item)
     {
         _itemRepository.Update(item.Model);     // 起動回数を保存
         _itemRepository.Save();
-        RequestDeactivate?.Invoke(this, EventArgs.Empty);  // ← Viewにウィンドウ非表示を要求
+        HideAfterLaunchIfNeeded();              // 設定がONならViewに非表示を要求
     }
     else
     {
@@ -109,21 +109,19 @@ public bool Launch(LauncherItem item, bool runAsAdmin = false)
 
 ---
 
-## ステップ5: MainWindow — ウィンドウを背面に
+## ステップ5: MainWindow — ウィンドウを隠す
 
 `MainWindow.xaml.cs`
 ```csharp
-private void OnRequestDeactivate(object? sender, EventArgs e)
+private void OnRequestHideWindow(object? sender, EventArgs e)
 {
-    Dispatcher.Invoke(() =>
-    {
-        Topmost = false;              // 最前面を解除
-    });
+    Dispatcher.Invoke(() => HideWindow());
 }
 ```
 
-- ステップ3で `RequestDeactivate` イベントが発火
-- `MainWindow` がこのイベントを購読しており、ウィンドウを背面に回す
+- 設定「アイテム起動後にウィンドウを隠す」がONの場合、ステップ3で `RequestHideWindow` イベントが発火
+- `MainWindow` がこのイベントを購読しており、ウィンドウを隠す
+- OFFの場合はウィンドウをそのまま残す。どちらの場合も前面固定の状態は変えない
 
 ---
 
@@ -149,8 +147,10 @@ sequenceDiagram
     Svc->>Svc: LaunchCount++, LastLaunchedAt更新
     Svc-->>VM: return true
     VM->>Repo: Update(item) → Save()
-    VM->>Win: RequestDeactivate イベント
-    Win->>Win: Topmost = false（背面に回る）
+    opt HideAfterLaunch が ON
+        VM->>Win: RequestHideWindow イベント
+        Win->>Win: HideWindow()
+    end
 ```
 
 ---
