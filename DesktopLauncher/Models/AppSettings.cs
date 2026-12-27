@@ -85,6 +85,16 @@ namespace DesktopLauncher.Models
         public bool SearchRecentFiles { get; set; } = true;
 
         /// <summary>
+        /// 何も入力していないときに、次に開きそうなものを表示する
+        /// </summary>
+        public bool ShowSuggestions { get; set; } = true;
+
+        /// <summary>
+        /// 検索結果の最後に「Webで検索」を表示する
+        /// </summary>
+        public bool ShowWebSearch { get; set; } = true;
+
+        /// <summary>
         /// カスタムテーマ - ベースカラー（背景色）HEX形式
         /// </summary>
         public string CustomBaseColor { get; set; } = "#1E1E1E";

@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
+using DesktopLauncher.Infrastructure.Helpers;
 
 namespace DesktopLauncher.Views.Controls
 {
@@ -93,7 +94,7 @@ namespace DesktopLauncher.Views.Controls
             }
 
             // スペースで分割して複数キーワードに対応
-            var keywords = highlightText
+            var keywords = TextNormalizer.Normalize(highlightText)
                 .Split(new[] { ' ', '\u3000' }, StringSplitOptions.RemoveEmptyEntries)
                 .Where(k => !string.IsNullOrWhiteSpace(k))
                 .Distinct(StringComparer.OrdinalIgnoreCase)

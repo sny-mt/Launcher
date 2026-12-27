@@ -36,6 +36,9 @@ namespace DesktopLauncher.Interfaces.Services.Shell
         /// <summary>切り替え可能なウィンドウを、手前にあるものから順に取得する</summary>
         IReadOnlyList<OpenWindow> GetWindows();
 
+        /// <summary>エクスプローラーで開いているフォルダーのパスと、そのウィンドウを取得する</summary>
+        IReadOnlyDictionary<string, IntPtr> GetFolderWindows();
+
         /// <summary>ウィンドウを前面に出す</summary>
         /// <returns>ウィンドウが既に閉じられている場合はfalse</returns>
         bool Activate(IntPtr handle);

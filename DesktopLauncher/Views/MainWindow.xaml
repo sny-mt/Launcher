@@ -7,8 +7,8 @@
         xmlns:controls="clr-namespace:DesktopLauncher.Views.Controls"
         mc:Ignorable="d"
         Title="Desktop Launcher"
-        Width="770" Height="600"
-        MinWidth="770" MinHeight="600"
+        Width="770" Height="652"
+        MinWidth="770" MinHeight="652"
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
@@ -20,7 +20,55 @@
         Drop="Window_Drop"
         DragOver="Window_DragOver"
         Deactivated="Window_Deactivated"
-        PreviewKeyDown="Window_PreviewKeyDown">
+        PreviewKeyDown="Window_PreviewKeyDown"
+        PreviewKeyUp="Window_PreviewKeyUp">
+
+    <!-- 行ごとに作ると表示が遅くなるため、検索結果と候補の全体で共有する -->
+    <Window.Resources>
+        <ToolTip x:Key="SearchResultToolTip">
+            <ToolTip.Style>
+                <Style TargetType="ToolTip">
+                    <Setter Property="Background" Value="{DynamicResource SecondaryBrush}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
+                    <Setter Property="BorderThickness" Value="1"/>
+                    <Setter Property="Padding" Value="8,6"/>
+                    <Setter Property="FontSize" Value="11"/>
+                </Style>
+            </ToolTip.Style>
+            <TextBlock Text="{Binding PlacementTarget.DataContext.Item.Description, RelativeSource={RelativeSource AncestorType=ToolTip}}" TextWrapping="Wrap" MaxWidth="500"/>
+        </ToolTip>
+        <ContextMenu x:Key="SearchResultContextMenu">
+            <MenuItem Header="開く"
+                      Command="{Binding PlacementTarget.Tag.LaunchItemCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                      CommandParameter="{Binding PlacementTarget.DataContext.Item, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+            <Separator/>
+            <MenuItem Header="新しく開く (Ctrl+Enter)"
+                      Visibility="{Binding PlacementTarget.DataContext.Item.IsOpenWindow, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource BoolToVisibilityConverter}}"
+                      Command="{Binding PlacementTarget.Tag.LaunchNewInstanceCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                      CommandParameter="{Binding PlacementTarget.DataContext.Item, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+            <MenuItem Header="管理者として実行"
+                      Visibility="{Binding PlacementTarget.DataContext.Item.CanRunAsAdmin, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource BoolToVisibilityConverter}}"
+                      Command="{Binding PlacementTarget.Tag.LaunchItemAsAdminCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                      CommandParameter="{Binding PlacementTarget.DataContext.Item, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+            <MenuItem Header="ファイルの場所を開く"
+                      Visibility="{Binding PlacementTarget.DataContext.Item.IsRecentFile, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource BoolToVisibilityConverter}}"
+                      Command="{Binding PlacementTarget.Tag.OpenFileLocationCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                      CommandParameter="{Binding PlacementTarget.DataContext.Item, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+            <MenuItem Header="現在のカテゴリに登録"
+                      Visibility="{Binding PlacementTarget.DataContext.Item.CanRegister, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource BoolToVisibilityConverter}}"
+                      Command="{Binding PlacementTarget.Tag.RegisterCandidateCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                      CommandParameter="{Binding PlacementTarget.DataContext.Item, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+            <MenuItem Header="お気に入りに追加/解除"
+                      Visibility="{Binding PlacementTarget.DataContext.Item.IsRegistered, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource BoolToVisibilityConverter}}"
+                      Command="{Binding PlacementTarget.Tag.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                      CommandParameter="{Binding PlacementTarget.DataContext.Item, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+            <MenuItem Header="編集"
+                      Visibility="{Binding PlacementTarget.DataContext.Item.IsRegistered, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource BoolToVisibilityConverter}}"
+                      Command="{Binding PlacementTarget.Tag.EditItemCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                      CommandParameter="{Binding PlacementTarget.DataContext.Item, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+        </ContextMenu>
+    </Window.Resources>
 
     <Border Background="{DynamicResource PrimaryBrush}"
             BorderBrush="{DynamicResource BorderBrush}"
@@ -33,6 +81,7 @@
         </Border.Effect>
         <Grid>
             <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
@@ -53,7 +102,7 @@
                          Grid.Column="0"
                          Style="{StaticResource SearchTextBoxStyle}"
                          Tag="検索... (Ctrl+E)"
-                         Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                         TextChanged="SearchBox_TextChanged"
                          Margin="0,0,8,0"/>
 
                 <!-- 設定ボタン -->
@@ -93,8 +142,56 @@
                 </Button>
             </Grid>
 
+            <!-- 次に開きそうなもの（何も入力していない時） -->
+            <ItemsControl x:Name="SuggestionsList"
+                          Grid.Row="1" Margin="16,0,16,8"
+                          ItemsSource="{Binding Suggestions}"
+                          Visibility="{Binding ShowSuggestions, Converter={StaticResource BoolToVisibilityConverter}}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <UniformGrid Rows="1" Columns="5"/>
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Button Style="{StaticResource SearchResultButtonStyle}"
+                                Height="44"
+                                Padding="8,0"
+                                Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=Window}}"
+                                Command="{Binding DataContext.LaunchItemCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                CommandParameter="{Binding Item}"
+                                AutomationProperties.Name="{Binding Item.Name}"
+                                ToolTip="{StaticResource SearchResultToolTip}"
+                                ContextMenu="{StaticResource SearchResultContextMenu}"
+                                ToolTipService.InitialShowDelay="500">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Image Source="{Binding Item.Icon}"
+                                       Width="24" Height="24"
+                                       Margin="0,0,8,0"
+                                       RenderOptions.BitmapScalingMode="HighQuality"/>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Item.Name}"
+                                               Foreground="{DynamicResource TextBrush}"
+                                               FontSize="12"
+                                               FontFamily="{Binding DataContext.Settings.FontFamily, RelativeSource={RelativeSource AncestorType=Window}}"
+                                               TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Text="{Binding Detail}"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                               FontSize="{StaticResource CaptionFontSize}"
+                                               TextTrimming="CharacterEllipsis"/>
+                                </StackPanel>
+                            </Grid>
+                        </Button>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
             <!-- カテゴリタブ（通常時） -->
-            <ScrollViewer Grid.Row="1" Margin="16,0,16,8"
+            <ScrollViewer Grid.Row="2" Margin="16,0,16,8"
                           HorizontalScrollBarVisibility="Hidden"
                           VerticalScrollBarVisibility="Disabled"
                           PreviewMouseWheel="CategoryScrollViewer_PreviewMouseWheel"
@@ -152,7 +249,7 @@
             </ScrollViewer>
 
             <!-- カテゴリタブ（検索時：マッチするカテゴリのみ表示） -->
-            <ScrollViewer Grid.Row="1" Margin="16,0,16,8"
+            <ScrollViewer Grid.Row="2" Margin="16,0,16,8"
                           HorizontalScrollBarVisibility="Hidden"
                           VerticalScrollBarVisibility="Disabled"
                           PreviewMouseWheel="CategoryScrollViewer_PreviewMouseWheel"
@@ -209,7 +306,7 @@
 
 
             <!-- アイテムグリッド -->
-            <Grid Grid.Row="2" Margin="16,0,16,16" Background="Transparent"
+            <Grid Grid.Row="3" Margin="16,0,16,16" Background="Transparent"
                   Tag="{Binding}">
                 <Grid.ContextMenu>
                     <ContextMenu DataContext="{Binding PlacementTarget.Tag, RelativeSource={RelativeSource Self}}">
@@ -386,52 +483,8 @@
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                          VirtualizingPanel.VirtualizationMode="Recycling"
                          Visibility="{Binding HasSearchText, Converter={StaticResource BoolToVisibilityConverter}}">
-                    <!-- 行ごとに作ると検索の表示が遅くなるため、全行で共有する -->
                     <ListBox.Resources>
                         <Style TargetType="ScrollBar" BasedOn="{StaticResource ThinScrollBarStyle}"/>
-                        <ToolTip x:Key="SearchResultToolTip">
-                            <ToolTip.Style>
-                                <Style TargetType="ToolTip">
-                                    <Setter Property="Background" Value="{DynamicResource SecondaryBrush}"/>
-                                    <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
-                                    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
-                                    <Setter Property="BorderThickness" Value="1"/>
-                                    <Setter Property="Padding" Value="8,6"/>
-                                    <Setter Property="FontSize" Value="11"/>
-                                </Style>
-                            </ToolTip.Style>
-                            <TextBlock Text="{Binding PlacementTarget.DataContext.Item.Description, RelativeSource={RelativeSource AncestorType=ToolTip}}" TextWrapping="Wrap" MaxWidth="500"/>
-                        </ToolTip>
-                        <ContextMenu x:Key="SearchResultContextMenu">
-                            <MenuItem Header="開く"
-                                      Command="{Binding PlacementTarget.Tag.LaunchItemCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                                      CommandParameter="{Binding PlacementTarget.DataContext.Item, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
-                            <Separator/>
-                            <MenuItem Header="新しく開く (Ctrl+Enter)"
-                                      Visibility="{Binding PlacementTarget.DataContext.Item.IsOpenWindow, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource BoolToVisibilityConverter}}"
-                                      Command="{Binding PlacementTarget.Tag.LaunchNewInstanceCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                                      CommandParameter="{Binding PlacementTarget.DataContext.Item, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
-                            <MenuItem Header="管理者として実行"
-                                      Visibility="{Binding PlacementTarget.DataContext.Item.IsOpenWindow, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Inverse}"
-                                      Command="{Binding PlacementTarget.Tag.LaunchItemAsAdminCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                                      CommandParameter="{Binding PlacementTarget.DataContext.Item, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
-                            <MenuItem Header="ファイルの場所を開く"
-                                      Visibility="{Binding PlacementTarget.DataContext.Item.IsRecentFile, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource BoolToVisibilityConverter}}"
-                                      Command="{Binding PlacementTarget.Tag.OpenFileLocationCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                                      CommandParameter="{Binding PlacementTarget.DataContext.Item, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
-                            <MenuItem Header="現在のカテゴリに登録"
-                                      Visibility="{Binding PlacementTarget.DataContext.Item.CanRegister, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource BoolToVisibilityConverter}}"
-                                      Command="{Binding PlacementTarget.Tag.RegisterCandidateCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                                      CommandParameter="{Binding PlacementTarget.DataContext.Item, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
-                            <MenuItem Header="お気に入りに追加/解除"
-                                      Visibility="{Binding PlacementTarget.DataContext.Item.IsRegistered, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource BoolToVisibilityConverter}}"
-                                      Command="{Binding PlacementTarget.Tag.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                                      CommandParameter="{Binding PlacementTarget.DataContext.Item, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
-                            <MenuItem Header="編集"
-                                      Visibility="{Binding PlacementTarget.DataContext.Item.IsRegistered, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource BoolToVisibilityConverter}}"
-                                      Command="{Binding PlacementTarget.Tag.EditItemCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                                      CommandParameter="{Binding PlacementTarget.DataContext.Item, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
-                        </ContextMenu>
                     </ListBox.Resources>
                     <ListBox.ItemContainerStyle>
                         <!-- 選択はViewModelで管理するため、ListBox自身の選択表示は使わない -->
@@ -511,7 +564,7 @@
             </Grid>
 
             <!-- トースト通知 -->
-            <ItemsControl Grid.Row="2"
+            <ItemsControl Grid.Row="3"
                           ItemsSource="{Binding Toasts}"
                           HorizontalAlignment="Right"
                           VerticalAlignment="Bottom"

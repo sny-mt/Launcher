@@ -18,7 +18,16 @@ namespace DesktopLauncher.Interfaces.Services.Search
         OpenWindow,
 
         /// <summary>最近使ったファイル・フォルダー</summary>
-        RecentFile
+        RecentFile,
+
+        /// <summary>カテゴリのアイテムをまとめて開く</summary>
+        CategorySet,
+
+        /// <summary>検索語として直接入力されたURLやパス</summary>
+        DirectInput,
+
+        /// <summary>検索語をWebで検索する</summary>
+        WebSearch
     }
 
     /// <summary>

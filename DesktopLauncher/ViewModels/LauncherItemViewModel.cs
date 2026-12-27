@@ -61,6 +61,21 @@ namespace DesktopLauncher.ViewModels
         public bool CanRegister => Source == SearchSource.InstalledApp || Source == SearchSource.RecentFile;
 
         /// <summary>
+        /// 管理者として実行できる種類かどうか
+        /// </summary>
+        public bool CanRunAsAdmin => IsRegistered || CanRegister;
+
+        /// <summary>
+        /// 一番手前にある（ランチャーを開く直前まで使っていた）ウィンドウかどうか
+        /// </summary>
+        public bool IsFrontWindow { get; set; }
+
+        /// <summary>
+        /// まとめて開くカテゴリ（カテゴリの場合のみ）
+        /// </summary>
+        public CategoryViewModel? CategorySet { get; set; }
+
+        /// <summary>
         /// 切り替え先のウィンドウ（開いているウィンドウの場合のみ）
         /// </summary>
         public IntPtr WindowHandle { get; set; }

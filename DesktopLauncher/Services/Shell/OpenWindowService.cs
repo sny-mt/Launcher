@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
 using DesktopLauncher.Infrastructure.Helpers;
@@ -46,6 +47,59 @@ namespace DesktopLauncher.Services.Shell
                 return true;
             }, IntPtr.Zero);
             return windows;
+        }
+
+        public IReadOnlyDictionary<string, IntPtr> GetFolderWindows()
+        {
+            var result = new Dictionary<string, IntPtr>(StringComparer.OrdinalIgnoreCase);
+            object? shell = null;
+            object? windows = null;
+            try
+            {
+                shell = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application"));
+                windows = Invoke(shell, "Windows", BindingFlags.InvokeMethod);
+                var count = (int)Invoke(windows!, "Count", BindingFlags.GetProperty)!;
+                for (var i = 0; i < count; i++)
+                {
+                    var window = Invoke(windows!, "Item", BindingFlags.InvokeMethod, i);
+                    if (window == null) continue;
+
+                    try
+                    {
+                        var url = Invoke(window, "LocationURL", BindingFlags.GetProperty) as string;
+                        if (Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.IsFile)
+                        {
+                            var handle = Convert.ToInt64(Invoke(window, "HWND", BindingFlags.GetProperty));
+                            result[uri.LocalPath.TrimEnd('\\')] = new IntPtr(handle);
+                        }
+                    }
+                    catch (Exception ex) when (ex is TargetInvocationException || ex is COMException)
+                    {
+                        // 調べている間に閉じられたウィンドウは無視する
+                        Debug.WriteLine($"GetFolderWindows skipped a window: {ex.Message}");
+                    }
+                    finally
+                    {
+                        Marshal.ReleaseComObject(window);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                // 取得できない場合は、フォルダーを新しく開く
+                Debug.WriteLine($"GetFolderWindows failed: {ex.Message}");
+            }
+            finally
+            {
+                if (windows != null) Marshal.ReleaseComObject(windows);
+                if (shell != null) Marshal.ReleaseComObject(shell);
+            }
+            return result;
+        }
+
+        private static object? Invoke(object target, string name, BindingFlags kind, params object[] args)
+        {
+            return target.GetType().InvokeMember(name, kind, null, target, args);
         }
 
         public bool Activate(IntPtr handle)

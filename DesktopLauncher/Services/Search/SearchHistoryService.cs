@@ -94,7 +94,7 @@ namespace DesktopLauncher.Services.Search
         private static string Normalize(string query)
         {
             // 日本語入力のままの全角英数字も、半角と同じ検索語として扱う
-            return query.Normalize(NormalizationForm.FormKC).Trim().ToLowerInvariant();
+            return TextNormalizer.Normalize(query).Trim().ToLowerInvariant();
         }
 
         private Dictionary<string, QueryEntry> Load()

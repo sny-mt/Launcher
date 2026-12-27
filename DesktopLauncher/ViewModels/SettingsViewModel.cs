@@ -70,6 +70,12 @@ namespace DesktopLauncher.ViewModels
         private bool _searchRecentFiles;
 
         [ObservableProperty]
+        private bool _showSuggestions;
+
+        [ObservableProperty]
+        private bool _showWebSearch;
+
+        [ObservableProperty]
         private bool _isRecordingHotkey;
 
         [ObservableProperty]
@@ -126,6 +132,8 @@ namespace DesktopLauncher.ViewModels
             HideAfterLaunch = settings.HideAfterLaunch;
             SearchOpenWindows = settings.SearchOpenWindows;
             SearchRecentFiles = settings.SearchRecentFiles;
+            ShowSuggestions = settings.ShowSuggestions;
+            ShowWebSearch = settings.ShowWebSearch;
             CustomBaseColor = settings.CustomBaseColor;
             CustomTextColor = settings.CustomTextColor;
             CustomAccentColor = settings.CustomAccentColor;
@@ -255,6 +263,8 @@ namespace DesktopLauncher.ViewModels
                 HideAfterLaunch = HideAfterLaunch,
                 SearchOpenWindows = SearchOpenWindows,
                 SearchRecentFiles = SearchRecentFiles,
+                ShowSuggestions = ShowSuggestions,
+                ShowWebSearch = ShowWebSearch,
                 CustomBaseColor = CustomBaseColor,
                 CustomTextColor = CustomTextColor,
                 CustomAccentColor = CustomAccentColor

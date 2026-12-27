@@ -21,12 +21,14 @@ namespace DesktopLauncher.ViewModels
     public class SearchCandidateProvider
     {
         private const string FolderIconKey = "folder";
+        private const string FileTypeIconPrefix = "*";
         private static readonly TimeSpan AppsRefreshInterval = TimeSpan.FromMinutes(10);
         private static readonly TimeSpan WindowsMaxAge = TimeSpan.FromSeconds(2);
 
         private readonly IShellItemService _shellItemService;
         private readonly IOpenWindowService _openWindowService;
         private readonly IIconService _iconService;
+        private readonly IReadingService _readingService;
         private readonly Dictionary<string, Task<ImageSource?>> _icons = new(StringComparer.OrdinalIgnoreCase);
 
         private List<(LauncherItemViewModel Item, string? TargetPath)> _apps = new();
@@ -37,11 +39,13 @@ namespace DesktopLauncher.ViewModels
         private bool _isRefreshing;
 
         public SearchCandidateProvider(
-            IShellItemService shellItemService, IOpenWindowService openWindowService, IIconService iconService)
+            IShellItemService shellItemService, IOpenWindowService openWindowService, IIconService iconService,
+            IReadingService readingService)
         {
             _shellItemService = shellItemService;
             _openWindowService = openWindowService;
             _iconService = iconService;
+            _readingService = readingService;
         }
 
         /// <summary>
@@ -50,11 +54,22 @@ namespace DesktopLauncher.ViewModels
         public event EventHandler? Updated;
 
         /// <summary>
+        /// アプリの一覧を一度でも読み込んだかどうか
+        /// </summary>
+        public bool IsLoaded => _appsRefreshedAt != DateTime.MinValue;
+
+        /// <summary>
+        /// 次に候補を取得するときに、ウィンドウの一覧を取り直す
+        /// </summary>
+        public void InvalidateWindows() => _windowsRefreshedAt = DateTime.MinValue;
+
+        /// <summary>
         /// 一覧を裏で更新する
         /// </summary>
-        public async Task RefreshAsync(AppSettings settings)
+        /// <param name="registeredNames">読みで検索できるようにする、登録済みアイテムなどの名前</param>
+        public async Task RefreshAsync(AppSettings settings, IReadOnlyCollection<string> registeredNames)
         {
-            _windowsRefreshedAt = DateTime.MinValue;
+            InvalidateWindows();
             if (_isRefreshing) return;
             _isRefreshing = true;
 
@@ -75,6 +90,15 @@ namespace DesktopLauncher.ViewModels
                 if (settings.SearchRecentFiles)
                 {
                     await RefreshRecentFilesAsync();
+                    Updated?.Invoke(this, EventArgs.Empty);
+                }
+
+                var names = registeredNames
+                    .Concat(_apps.Select(x => x.Item.Name))
+                    .Concat(_recentFiles.Select(x => x.Name))
+                    .Concat(_windows.Select(x => x.Title));
+                if (await _readingService.LoadAsync(names.ToList()))
+                {
                     Updated?.Invoke(this, EventArgs.Empty);
                 }
             }
@@ -122,15 +146,40 @@ namespace DesktopLauncher.ViewModels
 
             if (settings.SearchOpenWindows)
             {
-                foreach (var app in _apps)
-                {
-                    if (!byPath.ContainsKey(app.Item.Path)) byPath[app.Item.Path] = app.Item;
-                    if (app.TargetPath != null && !byPath.ContainsKey(app.TargetPath)) byPath[app.TargetPath] = app.Item;
-                }
                 candidates.AddRange(CreateWindowItems(byPath));
             }
 
             return candidates;
+        }
+
+        /// <summary>
+        /// 開いているウィンドウを、手前にあるものから順に取得する
+        /// </summary>
+        public IReadOnlyList<LauncherItemViewModel> GetOpenWindows(IEnumerable<LauncherItemViewModel> registeredItems)
+        {
+            var byPath = new Dictionary<string, LauncherItemViewModel>(StringComparer.OrdinalIgnoreCase);
+            foreach (var item in registeredItems.Where(i => string.IsNullOrEmpty(i.Model.Arguments)))
+            {
+                byPath[item.Path] = item;
+            }
+            return CreateWindowItems(byPath).ToList();
+        }
+
+        /// <summary>
+        /// 自動で集めた一覧にないアイテムを作成する
+        /// </summary>
+        public LauncherItemViewModel CreateItem(string name, string path, ItemType type, SearchSource source)
+        {
+            var model = new LauncherItem { Name = name, Path = path, ItemType = type };
+            return new LauncherItemViewModel(model, _iconService, _iconService.GetDefaultIcon(), source);
+        }
+
+        /// <summary>
+        /// ファイルを開かずに表示できる、種類ごとのアイコンの識別子を取得する
+        /// </summary>
+        public static string GetFileTypeIconKey(string path, bool isFolder)
+        {
+            return isFolder ? FolderIconKey : $"{FileTypeIconPrefix}{Path.GetExtension(path)}";
         }
 
         /// <summary>
@@ -143,7 +192,7 @@ namespace DesktopLauncher.ViewModels
 
             if (!_icons.TryGetValue(item.IconKey, out var task))
             {
-                _icons[item.IconKey] = task = item.Source == SearchSource.RecentFile
+                _icons[item.IconKey] = task = item.IconKey == FolderIconKey || item.IconKey.StartsWith(FileTypeIconPrefix, StringComparison.Ordinal)
                     ? _shellItemService.GetFileTypeIconAsync(item.Path, item.ItemType == ItemType.Folder)
                     : _shellItemService.GetIconAsync(item.IconKey);
             }
@@ -194,7 +243,7 @@ namespace DesktopLauncher.ViewModels
                     var type = file.IsFolder ? ItemType.Folder : ItemType.File;
                     item = CreateItem(Path.GetFileName(file.Path), file.Path, type, SearchSource.RecentFile);
                     item.Detail = folder.Length > 0 ? $"最近・{folder}" : "最近";
-                    item.IconKey = file.IsFolder ? FolderIconKey : $"*{Path.GetExtension(file.Path)}";
+                    item.IconKey = GetFileTypeIconKey(file.Path, file.IsFolder);
                     item.SearchAliases = new[] { folder };
                 }
                 item.LastUsedAt = file.LastUsedAt;
@@ -205,8 +254,15 @@ namespace DesktopLauncher.ViewModels
         }
 
         private IEnumerable<LauncherItemViewModel> CreateWindowItems(
-            IReadOnlyDictionary<string, LauncherItemViewModel> itemsByPath)
+            Dictionary<string, LauncherItemViewModel> itemsByPath)
         {
+            // 登録済みアイテムにないアプリは、インストール済みアプリと対応付ける
+            foreach (var app in _apps)
+            {
+                if (!itemsByPath.ContainsKey(app.Item.Path)) itemsByPath[app.Item.Path] = app.Item;
+                if (app.TargetPath != null && !itemsByPath.ContainsKey(app.TargetPath)) itemsByPath[app.TargetPath] = app.Item;
+            }
+
             if (DateTime.UtcNow - _windowsRefreshedAt > WindowsMaxAge)
             {
                 _windows = _openWindowService.GetWindows();
@@ -225,6 +281,7 @@ namespace DesktopLauncher.ViewModels
                 // Pathは「新しく開く」ときに起動するもの
                 var item = CreateItem(window.Title, app?.Path ?? appPath, ItemType.Application, SearchSource.OpenWindow);
                 item.WindowHandle = window.Handle;
+                item.IsFrontWindow = i == 0;
                 item.Description = window.ExecutablePath;
                 item.Detail = $"切り替え・{app?.Name ?? window.AppName}";
                 item.IconKey = appPath;
@@ -240,12 +297,6 @@ namespace DesktopLauncher.ViewModels
                 item.LastUsedAt = now.AddSeconds(i == 0 ? -_windows.Count : -i);
                 yield return item;
             }
-        }
-
-        private LauncherItemViewModel CreateItem(string name, string path, ItemType type, SearchSource source)
-        {
-            var model = new LauncherItem { Name = name, Path = path, ItemType = type };
-            return new LauncherItemViewModel(model, _iconService, _iconService.GetDefaultIcon(), source);
         }
     }
 }

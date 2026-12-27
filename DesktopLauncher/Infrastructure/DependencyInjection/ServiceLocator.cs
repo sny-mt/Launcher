@@ -60,6 +60,8 @@ namespace DesktopLauncher.Infrastructure.DependencyInjection
             services.AddSingleton<ILauncherService, LauncherService>();
             services.AddSingleton<ISearchService, SearchService>();
             services.AddSingleton<ISearchHistoryService, SearchHistoryService>();
+            services.AddSingleton<IReadingService, ReadingService>();
+            services.AddSingleton<IUsageHistoryService, UsageHistoryService>();
             services.AddSingleton<IShellItemService, ShellItemService>();
             services.AddSingleton<IOpenWindowService, OpenWindowService>();
             services.AddSingleton<IDialogService, DialogService>();
@@ -75,6 +77,8 @@ namespace DesktopLauncher.Infrastructure.DependencyInjection
 
             // ViewModels
             services.AddSingleton<SearchCandidateProvider>();
+            services.AddSingleton<SuggestionProvider>();
+            services.AddSingleton<DirectInputProvider>();
             services.AddTransient<MainViewModel>();
 
             ServiceProvider = services.BuildServiceProvider();

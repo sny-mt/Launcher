@@ -233,7 +233,10 @@ namespace DesktopLauncher.ViewModels
                 WorkingDirectory = WorkingDirectory,
                 SortOrder = _originalItem.SortOrder,
                 GridPosition = _originalItem.GridPosition,
-                CreatedAt = _originalItem.CreatedAt
+                CreatedAt = _originalItem.CreatedAt,
+                IsFavorite = _originalItem.IsFavorite,
+                LaunchCount = _originalItem.LaunchCount,
+                LastLaunchedAt = _originalItem.LastLaunchedAt
             };
         }
 

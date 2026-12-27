@@ -102,11 +102,15 @@ IIconService (IconService)
 | インターフェース | 実装クラス | 責務 |
 |---|---|---|
 | `ILauncherService` | `LauncherService` | アイテムの起動・ファイル位置表示 |
-| `ISearchService` | `SearchService` | 部分一致検索（スペース区切りOR検索） |
+| `ISearchService` | `SearchService` | 名前・読み・頭文字・打ち間違いでの検索（スペース区切りOR検索）。1単語ごとの一致度は `SearchQuery.cs` で計算 |
 | `ISearchHistoryService` | `SearchHistoryService` | 検索語と選択結果の学習（`search_history.json` に保存） |
+| `IReadingService` | `ReadingService` | 漢字を含む名前の読みの取得（Windowsの日本語解析機能、専用STAスレッド） |
+| `IUsageHistoryService` | `UsageHistoryService` | いつ、何の次に、何を開いたかの学習（`usage_history.json` に保存） |
 | `IShellItemService` | `ShellItemService` | インストール済みアプリ・最近使ったファイルの一覧とアイコンの取得（専用STAスレッド） |
 | `IOpenWindowService` | `OpenWindowService` | 開いているウィンドウの一覧と切り替え |
 | — | `SearchCandidateProvider` | 登録しなくても検索できる候補（アプリ・ウィンドウ・ファイル）の収集と更新 |
+| — | `SuggestionProvider` | 入力前に表示する候補の選択 |
+| — | `DirectInputProvider` | 入力されたURL・パスを開く候補と、Web検索の候補の作成 |
 | `IItemOperationsService` | `ItemOperationsService` | アイテムのCRUD操作 |
 | `ICategoryOperationsService` | `CategoryOperationsService` | カテゴリのCRUD操作 |
 | `IItemTypeDetectionService` | `ItemTypeDetectionService` | パスからアイテム種別を自動判定 |

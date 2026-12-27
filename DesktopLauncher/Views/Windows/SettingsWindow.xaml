@@ -852,7 +852,23 @@
 
                             <CheckBox Content="最近使ったファイル"
                                       Foreground="{DynamicResource TextBrush}"
-                                      IsChecked="{Binding SearchRecentFiles}"/>
+                                      IsChecked="{Binding SearchRecentFiles}"
+                                      Margin="0,0,0,10"/>
+
+                            <CheckBox Content="Webで検索（検索結果の最後に表示）"
+                                      Foreground="{DynamicResource TextBrush}"
+                                      IsChecked="{Binding ShowWebSearch}"
+                                      Margin="0,0,0,20"/>
+
+                            <TextBlock Text="候補"
+                                       Foreground="{DynamicResource TextBrush}"
+                                       FontSize="14"
+                                       FontWeight="SemiBold"
+                                       Margin="0,0,0,12"/>
+
+                            <CheckBox Content="入力する前に、次に開きそうなものを表示"
+                                      Foreground="{DynamicResource TextBrush}"
+                                      IsChecked="{Binding ShowSuggestions}"/>
                         </StackPanel>
 
                         <!-- データ設定 -->

@@ -45,6 +45,9 @@ namespace DesktopLauncher.ViewModels
         private readonly ISearchHistoryService _searchHistoryService;
         private readonly IOpenWindowService _openWindowService;
         private readonly SearchCandidateProvider _searchCandidateProvider;
+        private readonly IUsageHistoryService _usageHistoryService;
+        private readonly SuggestionProvider _suggestionProvider;
+        private readonly DirectInputProvider _directInputProvider;
 
         [ObservableProperty]
         private ObservableCollection<CategoryViewModel> _categories;
@@ -72,6 +75,19 @@ namespace DesktopLauncher.ViewModels
 
         [ObservableProperty]
         private int _gridRows = 5;
+
+        // カテゴリをまとめて開くとき、これより多ければ確認する
+        private const int MaxSetItemsWithoutConfirm = 8;
+
+        /// <summary>
+        /// 何も入力していないときに表示する、次に開きそうなもの
+        /// </summary>
+        public ObservableCollection<SearchResultViewModel> Suggestions { get; } = new();
+
+        public bool ShowSuggestions => ShowTileView && Suggestions.Count > 0;
+
+        private int _suggestionIndex;
+        private bool _hasLaunchedSinceShown;
 
         private int TotalSlots => GridColumns * GridRows;
 
@@ -118,6 +134,7 @@ namespace DesktopLauncher.ViewModels
             {
                 SearchResults[i].IsSelected = (i == value);
             }
+            UpdateSuggestionSelection();
         }
 
         public event EventHandler? RequestHideWindow;
@@ -135,7 +152,10 @@ namespace DesktopLauncher.ViewModels
             ICategoryOperationsService categoryOperationsService,
             ISearchHistoryService searchHistoryService,
             IOpenWindowService openWindowService,
-            SearchCandidateProvider searchCandidateProvider)
+            SearchCandidateProvider searchCandidateProvider,
+            IUsageHistoryService usageHistoryService,
+            SuggestionProvider suggestionProvider,
+            DirectInputProvider directInputProvider)
         {
             _itemRepository = itemRepository;
             _categoryRepository = categoryRepository;
@@ -150,6 +170,9 @@ namespace DesktopLauncher.ViewModels
             _searchHistoryService = searchHistoryService;
             _openWindowService = openWindowService;
             _searchCandidateProvider = searchCandidateProvider;
+            _usageHistoryService = usageHistoryService;
+            _suggestionProvider = suggestionProvider;
+            _directInputProvider = directInputProvider;
             _searchCandidateProvider.Updated += OnSearchCandidatesUpdated;
 
             _categories = new ObservableCollection<CategoryViewModel>();
@@ -224,6 +247,7 @@ namespace DesktopLauncher.ViewModels
             FilterItems();
             OnPropertyChanged(nameof(ShowTileView));
             OnPropertyChanged(nameof(HasSearchText));
+            OnPropertyChanged(nameof(ShowSuggestions));
 
             // 検索テキストが変わったら選択をリセット（検索中は先頭の結果を選択）
             ResetSelection();
@@ -362,15 +386,104 @@ namespace DesktopLauncher.ViewModels
         /// <summary>
         /// 登録しなくても検索できるものの一覧を裏で更新する
         /// </summary>
-        public Task RefreshSearchCandidatesAsync() => _searchCandidateProvider.RefreshAsync(Settings);
+        public Task RefreshSearchCandidatesAsync()
+        {
+            var names = Categories.Select(x => x.Name).Concat(Categories.SelectMany(x => x.Items).Select(x => x.Name));
+            return _searchCandidateProvider.RefreshAsync(Settings, names.ToList());
+        }
+
+        /// <summary>
+        /// ウィンドウを表示する直前の準備をする
+        /// </summary>
+        public void PrepareToShow()
+        {
+            // 前回の検索で目的のものを開けたなら、次は入力なしの候補から始める
+            if (_hasLaunchedSinceShown) SearchText = string.Empty;
+            _hasLaunchedSinceShown = false;
+
+            RefreshSuggestions();
+        }
+
+        /// <summary>
+        /// 次に開きそうなものを選び直す
+        /// </summary>
+        public void RefreshSuggestions()
+        {
+            _searchCandidateProvider.InvalidateWindows();
+            SetSuggestions(GetSuggestions());
+            if (!HasSearchText) ResetSelection();
+        }
+
+        private IReadOnlyList<LauncherItemViewModel> GetSuggestions()
+        {
+            if (!Settings.ShowSuggestions) return Array.Empty<LauncherItemViewModel>();
+
+            var registered = Categories.SelectMany(x => x.Items).ToList();
+            var items = registered
+                .Concat(_searchCandidateProvider.GetCandidates(registered, Settings))
+                .Concat(CreateCategorySets());
+            return _suggestionProvider.GetSuggestions(items.ToList(), DateTime.Now);
+        }
+
+        private void SetSuggestions(IEnumerable<LauncherItemViewModel> items)
+        {
+            Suggestions.Clear();
+            foreach (var item in items)
+            {
+                Suggestions.Add(new SearchResultViewModel(item, FindCategoryOf(item)));
+                _ = _searchCandidateProvider.LoadIconAsync(item);
+            }
+            _suggestionIndex = Math.Min(_suggestionIndex, Math.Max(0, Suggestions.Count - 1));
+            OnPropertyChanged(nameof(ShowSuggestions));
+            UpdateSuggestionSelection();
+        }
+
+        /// <summary>
+        /// 選択中の候補を更新する（タイルを選択しているときや検索中は、候補を選択しない）
+        /// </summary>
+        private void UpdateSuggestionSelection()
+        {
+            for (var i = 0; i < Suggestions.Count; i++)
+            {
+                Suggestions[i].IsSelected = !HasSearchText && SelectedSlotIndex < 0 && i == _suggestionIndex;
+            }
+        }
+
+        /// <summary>
+        /// カテゴリの中身をまとめて開く候補を作成する
+        /// </summary>
+        private IEnumerable<LauncherItemViewModel> CreateCategorySets()
+        {
+            foreach (var category in Categories.Where(x => x.Items.Count >= 2))
+            {
+                var item = _searchCandidateProvider.CreateItem(
+                    category.Name, string.Empty, ItemType.Application, SearchSource.CategorySet);
+                item.CategorySet = category;
+                item.HistoryKey = $"category:{category.Id}";
+                item.Detail = $"まとめて開く・{category.Items.Count}件";
+                item.Description = string.Join("、", category.Items.Select(x => x.Name));
+                item.SearchAliases = Array.Empty<string>();
+                item.Icon = category.Items[0].Icon;
+                yield return item;
+            }
+        }
 
         private void OnSearchCandidatesUpdated(object? sender, EventArgs e)
         {
             // 結果を見ている最中に並びが変わると誤って起動するため、0件のときだけすぐに反映する
-            if (HasNoSearchResults)
+            if (HasSearchText && _searchMatches.All(x => x.Item.Source == SearchSource.WebSearch))
             {
                 FilterItems();
                 ResetSelection();
+            }
+
+            // 表示済みの候補は動かさず、空いているところにだけ追加する
+            if (Suggestions.Count < SuggestionProvider.MaxSuggestions)
+            {
+                var current = Suggestions.Select(x => x.Item).ToList();
+                var added = GetSuggestions().Where(x => !current.Any(y =>
+                    x.HistoryKey == y.HistoryKey || (x.IsOpenWindow && x.WindowHandle == y.WindowHandle)));
+                SetSuggestions(current.Concat(added).Take(SuggestionProvider.MaxSuggestions).ToList());
             }
         }
 
@@ -386,7 +499,9 @@ namespace DesktopLauncher.ViewModels
             var categories = Categories
                 .SelectMany(category => category.Items.Select(item => (Item: item, Category: category)))
                 .ToDictionary(x => x.Item, x => x.Category);
-            var candidates = categories.Keys.Concat(_searchCandidateProvider.GetCandidates(categories.Keys, Settings));
+            var candidates = categories.Keys
+                .Concat(_searchCandidateProvider.GetCandidates(categories.Keys, Settings))
+                .Concat(CreateCategorySets());
 
             var counts = new Dictionary<SearchSource, int>();
             _searchMatches.Clear();
@@ -399,6 +514,7 @@ namespace DesktopLauncher.ViewModels
                 categories.TryGetValue(item, out var category);
                 _searchMatches.Add((item, category));
             }
+            AddDirectMatches();
 
             foreach (var category in Categories)
             {
@@ -425,20 +541,50 @@ namespace DesktopLauncher.ViewModels
         }
 
         /// <summary>
+        /// 入力されたURLやパスを開く候補と、Web検索を検索結果に加える
+        /// </summary>
+        private void AddDirectMatches()
+        {
+            var direct = _directInputProvider.CreateDirectItem(SearchText);
+            if (direct != null && !_searchMatches.Any(x => string.Equals(x.Item.Path, direct.Path, StringComparison.OrdinalIgnoreCase)))
+            {
+                // 入力と同じ名前のアイテムがあれば、そちらを優先する
+                var hasSameName = _searchMatches.Any(x =>
+                    string.Equals(x.Item.Name, SearchText.Trim(), StringComparison.OrdinalIgnoreCase));
+                _searchMatches.Insert(hasSameName ? _searchMatches.Count : 0, (direct, null));
+            }
+
+            // アプリの一覧を読み込む前は、見つからないと決まっていないため表示しない
+            if (!Settings.ShowWebSearch || (_searchMatches.Count == 0 && !_searchCandidateProvider.IsLoaded)) return;
+
+            var webSearch = _directInputProvider.CreateWebSearchItem(SearchText);
+            if (webSearch != null) _searchMatches.Add((webSearch, null));
+        }
+
+        /// <summary>
         /// 絞り込みを反映して検索結果の表示を更新する
         /// </summary>
         private void UpdateSearchResults()
         {
+            var matches = _searchMatches
+                .Where(x => SearchCategoryFilter == null || x.Category == SearchCategoryFilter)
+                .ToList();
+
             DisplayedItems.Clear();
-            SearchResults.Clear();
-            foreach (var match in _searchMatches)
+            for (var i = 0; i < matches.Count; i++)
             {
-                if (SearchCategoryFilter == null || match.Category == SearchCategoryFilter)
-                {
-                    DisplayedItems.Add(match.Item);
-                    SearchResults.Add(new SearchResultViewModel(match.Item, match.Category));
-                    _ = _searchCandidateProvider.LoadIconAsync(match.Item);
-                }
+                DisplayedItems.Add(matches[i].Item);
+
+                // 全行を作り直すと1文字ごとの反応が遅くなるため、表示済みの行は中身だけを差し替える
+                var result = new SearchResultViewModel(matches[i].Item, matches[i].Category);
+                if (i < SearchResults.Count) SearchResults[i] = result;
+                else SearchResults.Add(result);
+
+                _ = _searchCandidateProvider.LoadIconAsync(matches[i].Item);
+            }
+            while (SearchResults.Count > matches.Count)
+            {
+                SearchResults.RemoveAt(SearchResults.Count - 1);
             }
 
             // 編集などで件数が減った場合に、選択が範囲外にならないようにする
@@ -522,7 +668,14 @@ namespace DesktopLauncher.ViewModels
         {
             if (item == null) return;
 
-            if (item.IsOpenWindow && !forceNew)
+            // 切り替えると手前のウィンドウが変わるため、先に調べておく
+            var contextKey = GetFrontWindowKey();
+
+            if (item.CategorySet != null)
+            {
+                if (!OpenCategory(item.CategorySet, item.CategorySet.Items.Count > MaxSetItemsWithoutConfirm)) return;
+            }
+            else if (item.IsOpenWindow && !forceNew)
             {
                 if (!_openWindowService.Activate(item.WindowHandle))
                 {
@@ -536,10 +689,13 @@ namespace DesktopLauncher.ViewModels
                 return;
             }
 
-            if (HasSearchText)
+            // 入力をそのまま開いた場合は、次に候補として出せないため学習しない
+            if (item.Source != SearchSource.DirectInput && item.Source != SearchSource.WebSearch)
             {
-                _searchHistoryService.Record(SearchText, item.HistoryKey);
+                if (HasSearchText) _searchHistoryService.Record(SearchText, item.HistoryKey);
+                _usageHistoryService.Record(item.HistoryKey, contextKey, DateTime.Now);
             }
+            _hasLaunchedSinceShown = true;
 
             if (item.IsRegistered)
             {
@@ -548,6 +704,75 @@ namespace DesktopLauncher.ViewModels
             }
 
             HideAfterLaunchIfNeeded();
+        }
+
+        /// <summary>
+        /// ランチャーを開く直前まで使っていたアプリを取得する（分からない場合はnull）
+        /// </summary>
+        private string? GetFrontWindowKey()
+        {
+            if (!Settings.SearchOpenWindows) return null;
+
+            _searchCandidateProvider.InvalidateWindows();
+            return _searchCandidateProvider.GetOpenWindows(Categories.SelectMany(x => x.Items))
+                .FirstOrDefault(x => x.IsFrontWindow)?.HistoryKey;
+        }
+
+        /// <summary>
+        /// カテゴリのアイテムをまとめて開く。既に開いているアプリとフォルダーは、二重に開かず切り替える
+        /// </summary>
+        /// <returns>1つ以上開いた場合はtrue</returns>
+        private bool OpenCategory(CategoryViewModel category, bool confirm)
+        {
+            if (!category.Items.Any()) return false;
+
+            if (confirm && !_dialogService.ShowConfirmDialog(
+                    $"カテゴリ '{category.Name}' の {category.Items.Count} 個のアイテムをすべて開きますか？"))
+            {
+                return false;
+            }
+
+            var windows = _searchCandidateProvider.GetOpenWindows(Categories.SelectMany(x => x.Items))
+                .GroupBy(x => x.HistoryKey)
+                .ToDictionary(x => x.Key, x => x.OrderByDescending(y => y.LastUsedAt).First().WindowHandle);
+            var folders = category.Items.Any(x => x.ItemType == ItemType.Folder)
+                ? _openWindowService.GetFolderWindows()
+                : new Dictionary<string, IntPtr>();
+
+            var opened = new List<IntPtr>();
+            var failed = new List<string>();
+            var launchCount = 0;
+            foreach (var item in category.Items.OrderBy(x => x.GridPosition).ToList())
+            {
+                if (windows.TryGetValue(item.HistoryKey, out var handle) ||
+                    (item.ItemType == ItemType.Folder && folders.TryGetValue(item.Path.TrimEnd('\\'), out handle)))
+                {
+                    if (!opened.Contains(handle)) opened.Add(handle);
+                }
+                else if (_launcherService.Launch(item.Model))
+                {
+                    _itemRepository.Update(item.Model);
+                    launchCount++;
+                }
+                else
+                {
+                    failed.Add(item.Name);
+                }
+            }
+
+            foreach (var handle in opened)
+            {
+                _openWindowService.Activate(handle);
+            }
+
+            if (launchCount > 0) _itemRepository.Save();
+            if (failed.Count > 0) ShowToast($"開けませんでした: {string.Join("、", failed)}", ToastType.Warning);
+            if (launchCount + opened.Count == 0) return false;
+
+            ShowToast(opened.Count > 0
+                ? $"'{category.Name}' を開きました（起動 {launchCount}、切り替え {opened.Count}）"
+                : $"{launchCount} 個のアイテムを起動しました");
+            return true;
         }
 
         /// <summary>
@@ -591,27 +816,8 @@ namespace DesktopLauncher.ViewModels
         [RelayCommand]
         private void LaunchAllInCategory()
         {
-            if (SelectedCategory == null || !SelectedCategory.Items.Any()) return;
-
-            if (!_dialogService.ShowConfirmDialog($"カテゴリ '{SelectedCategory.Name}' のアイテムをすべて起動しますか？"))
+            if (SelectedCategory != null && OpenCategory(SelectedCategory, confirm: true))
             {
-                return;
-            }
-
-            var count = 0;
-            foreach (var itemVm in SelectedCategory.Items)
-            {
-                if (_launcherService.Launch(itemVm.Model))
-                {
-                    _itemRepository.Update(itemVm.Model);
-                    count++;
-                }
-            }
-
-            if (count > 0)
-            {
-                _itemRepository.Save();
-                ShowToast($"{count} 個のアイテムを起動しました");
                 HideAfterLaunchIfNeeded();
             }
         }
@@ -696,6 +902,7 @@ namespace DesktopLauncher.ViewModels
 
             _itemOperationsService.DeleteItem(item, category);
             FilterItems();
+            SetSuggestions(GetSuggestions());
             ShowToast($"'{itemName}' を削除しました");
         }
 
@@ -824,6 +1031,7 @@ namespace DesktopLauncher.ViewModels
             {
                 SelectedCategory = Categories.FirstOrDefault();
             }
+            SetSuggestions(GetSuggestions());
             ShowToast($"カテゴリ '{categoryName}' を削除しました");
         }
 
@@ -837,6 +1045,7 @@ namespace DesktopLauncher.ViewModels
             {
                 Settings = settingsWindow.ResultSettings;
                 RefreshGridSlots();
+                RefreshSuggestions();
                 SettingsChanged?.Invoke(this, Settings);
                 ShowToast("設定を保存しました");
             }
@@ -864,6 +1073,7 @@ namespace DesktopLauncher.ViewModels
 
                 item.UpdateModel(resultItem);
                 FilterItems();
+                SetSuggestions(GetSuggestions());
                 ShowToast($"'{item.Name}' を更新しました");
             }
         }
@@ -993,6 +1203,14 @@ namespace DesktopLauncher.ViewModels
             }
 
             // タイル表示モードの場合
+            // 候補を選択している場合は左右で候補内を移動し、下でタイルに移る
+            if (SelectedSlotIndex < 0 && ShowSuggestions && deltaY <= 0)
+            {
+                _suggestionIndex = Math.Max(0, Math.Min(Suggestions.Count - 1, _suggestionIndex + deltaX));
+                UpdateSuggestionSelection();
+                return;
+            }
+
             // 初期選択
             if (SelectedSlotIndex < 0)
             {
@@ -1005,6 +1223,13 @@ namespace DesktopLauncher.ViewModels
             // 現在の行と列を計算
             var currentRow = SelectedSlotIndex / GridColumns;
             var currentCol = SelectedSlotIndex % GridColumns;
+
+            // 一番上の行から上に移動したら、候補に戻る
+            if (currentRow == 0 && deltaY < 0 && ShowSuggestions)
+            {
+                SelectedSlotIndex = -1;
+                return;
+            }
 
             // 新しい位置を計算
             var newCol = Math.Max(0, Math.Min(GridColumns - 1, currentCol + deltaX));
@@ -1030,7 +1255,10 @@ namespace DesktopLauncher.ViewModels
         /// </summary>
         public LauncherItemViewModel? GetSelectedItem()
         {
-            if (SelectedSlotIndex < 0) return null;
+            if (SelectedSlotIndex < 0)
+            {
+                return ShowSuggestions && _suggestionIndex < Suggestions.Count ? Suggestions[_suggestionIndex].Item : null;
+            }
 
             // 検索中は検索結果から取得
             if (HasSearchText)
@@ -1064,7 +1292,9 @@ namespace DesktopLauncher.ViewModels
         public void ResetSelection()
         {
             IsAutoSelected = HasSearchText && DisplayedItems.Count > 0;
+            _suggestionIndex = 0;
             SelectedSlotIndex = IsAutoSelected ? 0 : -1;
+            UpdateSuggestionSelection();
         }
     }
 }

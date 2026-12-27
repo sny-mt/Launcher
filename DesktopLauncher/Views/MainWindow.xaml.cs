@@ -30,6 +30,8 @@ namespace DesktopLauncher.Views
         private readonly ITrayIconService _trayIconService;
         private readonly IItemTypeDetectionService _itemTypeDetectionService;
         private readonly DragDropHelper _dragDropHelper;
+        private bool _isEnterHeld;
+        private readonly DispatcherTimer _suggestionTimer = new() { Interval = TimeSpan.FromMilliseconds(400) };
 
         public MainWindow()
         {
@@ -50,6 +52,7 @@ namespace DesktopLauncher.Views
 
             _itemTypeDetectionService = ServiceLocator.GetService<IItemTypeDetectionService>();
             _dragDropHelper = new DragDropHelper();
+            _suggestionTimer.Tick += OnSuggestionTimerTick;
 
             // アプリにホットキーサービスを登録
             ((App)Application.Current).SetHotkeyService(_hotkeyService);
@@ -131,6 +134,9 @@ namespace DesktopLauncher.Views
                 return;
             }
 
+            // 手前のウィンドウが分かるように、ランチャーを前面に出す前に候補を選ぶ
+            _viewModel.PrepareToShow();
+
             Show();
             if (WindowState == WindowState.Minimized)
             {
@@ -147,8 +153,23 @@ namespace DesktopLauncher.Views
             _viewModel.SearchText = string.Empty;
         }
 
+        /// <summary>
+        /// 入力された文字を検索語に反映する。
+        /// 通常のBindingは日本語入力の変換が確定するまで反映されず、打っている間に結果が出ないため、直接反映する
+        /// </summary>
+        private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            _viewModel.SearchText = SearchBox.Text;
+        }
+
         private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
         {
+            // 変換中の文字を消さないように、違うときだけ書き換える
+            if (e.PropertyName == nameof(MainViewModel.SearchText) && SearchBox.Text != _viewModel.SearchText)
+            {
+                SearchBox.Text = _viewModel.SearchText;
+            }
+
             if (e.PropertyName == nameof(MainViewModel.SearchText) ||
                 e.PropertyName == nameof(MainViewModel.SelectedSlotIndex))
             {
@@ -195,8 +216,22 @@ namespace DesktopLauncher.Views
 
         private void Window_Deactivated(object sender, EventArgs e)
         {
-            // ウィンドウがフォーカスを失ったら隠す（オプション）
-            // HideWindow();
+            // 切り替えた先でキーを離すと通知が届かず、IsRepeatでは次のEnterも押し続けと判定されるため、自前で管理する
+            _isEnterHeld = false;
+
+            // 表示したまま他のアプリに移った場合は、移った先に合わせて候補を選び直しておく。
+            // 戻ってきたときに選び直すと、クリックする瞬間に候補が入れ替わってしまう
+            _suggestionTimer.Stop();
+            _suggestionTimer.Start();
+        }
+
+        private void OnSuggestionTimerTick(object? sender, EventArgs e)
+        {
+            _suggestionTimer.Stop();
+            if (IsVisible && !IsActive)
+            {
+                _viewModel.RefreshSuggestions();
+            }
         }
 
         private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
@@ -261,8 +296,15 @@ namespace DesktopLauncher.Views
                 _viewModel.NavigateSlot(0, 1);
                 e.Handled = true;
             }
+            else if (e.Key == Key.Enter && _isEnterHeld)
+            {
+                // 押し続けたときに、何度も起動しないようにする
+                e.Handled = true;
+            }
             else if (e.Key == Key.Enter)
             {
+                _isEnterHeld = true;
+
                 // 選択中のアイテムを起動（検索中は先頭の結果が自動選択されている）
                 var selectedItem = _viewModel.GetSelectedItem();
                 if (selectedItem != null)
@@ -279,6 +321,11 @@ namespace DesktopLauncher.Views
                     e.Handled = true;
                 }
             }
+        }
+
+        private void Window_PreviewKeyUp(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Enter) _isEnterHeld = false;
         }
 
         private void OnSettingsChanged(object? sender, AppSettings settings)
@@ -523,6 +570,13 @@ namespace DesktopLauncher.Views
         {
             base.OnActivated(e);
 
+            // 最小化ボタンなどにフォーカスが残っていても、すぐに入力できるようにする
+            Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() =>
+            {
+                // すぐに別のアプリへ移った場合に、前面を奪い返さないようにする
+                if (IsActive) SearchBox.Focus();
+            }));
+
             // 他のアプリを使っている間に変わったウィンドウやファイルを反映する
             _ = _viewModel.RefreshSearchCandidatesAsync();
         }
@@ -545,6 +599,7 @@ namespace DesktopLauncher.Views
             _viewModel.SettingsChanged -= OnSettingsChanged;
             _viewModel.RequestHideWindow -= OnRequestHideWindow;
             _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+            _suggestionTimer.Stop();
             _hotkeyService.HotkeyPressed -= OnHotkeyPressed;
             _trayIconService.ShowRequested -= OnTrayShowRequested;
             _trayIconService.ExitRequested -= OnTrayExitRequested;
